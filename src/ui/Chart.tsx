@@ -19,6 +19,11 @@ function fmt(v: number) {
   return v.toFixed(2);
 }
 
+/** Axis labels: like fmt, without trailing zeros (0, 2.5, 20, 1.5k). */
+function fmtTick(v: number) {
+  return fmt(v).replace(/\.0+(k?)$/, '$1').replace(/(\.\d*?[1-9])0+(k?)$/, '$1$2');
+}
+
 function fmtT(t: number) {
   if (t >= 3600) return `${(t / 3600).toFixed(1)}h`;
   if (t >= 60) return `${Math.floor(t / 60)}m`;
@@ -87,7 +92,7 @@ export function Chart({ series, height = 120, unit = '', annotations = [], range
       >
         {[0, 0.5, 1].map((f) => {
           const v = yMin + (yMax - yMin) * f;
-          return <g key={f}><line x1={padL} x2={W - padR} y1={Y(v)} y2={Y(v)} stroke="#1C2228" strokeWidth="0.6" /><text x={padL - 4} y={Y(v) + 3} textAnchor="end" fontSize="8.5" fill="#535D68" fontFamily="JetBrains Mono Variable, monospace">{fmt(v)}</text></g>;
+          return <g key={f}><line x1={padL} x2={W - padR} y1={Y(v)} y2={Y(v)} stroke="#1C2228" strokeWidth="0.6" /><text x={padL - 4} y={Y(v) + 3} textAnchor="end" fontSize="8.5" fill="#535D68" fontFamily="JetBrains Mono Variable, monospace">{fmtTick(v)}</text></g>;
         })}
         <text x={padL} y={H - 4} fontSize="8.5" fill="#535D68" fontFamily="JetBrains Mono Variable, monospace">{fmtT(t0)}</text>
         <text x={W - padR} y={H - 4} textAnchor="end" fontSize="8.5" fill="#535D68" fontFamily="JetBrains Mono Variable, monospace">{fmtT(t1)}</text>
