@@ -32,6 +32,8 @@ export interface SimSettings {
   sexual: boolean;
   predation: boolean;
   plasticity: boolean;
+  /** Developmental growth: offspring are born small and grow to adult size (off by default). */
+  development?: boolean;
   speciesThreshold: number;
   lab: LabSettings;
   scheduledEvents: { time: number; type: EventType }[];
@@ -84,6 +86,7 @@ export function defaultSettings(): SimSettings {
     sexual: false,
     predation: true,
     plasticity: false,
+    development: false,
     speciesThreshold: 0.3,
     lab: { ...baseLab },
     scheduledEvents: [],

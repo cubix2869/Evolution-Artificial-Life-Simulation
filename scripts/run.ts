@@ -4,6 +4,7 @@ const id = (process.argv[2] ?? 'genesis') as PresetId;
 const secs = +(process.argv[3] ?? 300);
 const s = getPreset(id).build();
 s.seed = 'probe-1';
+if (process.env.DEV) s.development = true;
 const sim = new Simulation(s);
 const t0 = Date.now();
 for (let sec = 1; sec <= secs; sec++) {

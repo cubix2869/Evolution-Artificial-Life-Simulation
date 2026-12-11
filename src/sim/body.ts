@@ -61,7 +61,7 @@ export class Body {
   torque: Float64Array;
   /** Contact pressure this step. */
   touch: Float64Array;
-  totalMass: number;
+  totalMass = 0;
   /** Mechanical work done by motors in the last step (energy units). */
   lastWork = 0;
   /** Sum of |torque| in the last step. */
@@ -71,7 +71,7 @@ export class Body {
   /** Disable all medium resistance (used for tests). */
   noDrag = false;
 
-  constructor(g: Genome, x: number, y: number, angle: number) {
+  constructor(g: Genome, x: number, y: number, angle: number, scale = 1) {
     const segs = g.segments;
     const n = segs.length;
     this.n = n;
@@ -84,32 +84,60 @@ export class Body {
     this.jrAx = F(); this.jrAy = F(); this.jrBx = F(); this.jrBy = F();
     this.jK11 = F(); this.jK12 = F(); this.jK22 = F(); this.jInv = F();
     this.cs = F(); this.sn = F();
-    let total = 0;
     for (let i = 0; i < n; i++) {
+      this.aniso[i] = segs[i].aniso;
+      this.parent[i] = segs[i].parent;
+      this.rest[i] = segs[i].restAngle;
+      this.range[i] = segs[i].range;
+    }
+    this.applyScale(g, scale);
+    this.place(x, y, angle);
+  }
+
+  /** Current developmental scale (1 = adult size from the genome). */
+  scale = 1;
+
+  /** Set segment sizes, masses and motor strengths for a developmental scale. */
+  private applyScale(g: Genome, f: number) {
+    const segs = g.segments;
+    let total = 0;
+    this.scale = f;
+    for (let i = 0; i < this.n; i++) {
       const s = segs[i];
-      const m = segmentMass(s);
+      const L = s.length * f, R = s.radius * f;
+      const m = segmentMass(s) * f * f; // mass ~ area
       total += m;
-      this.len[i] = s.length;
-      this.rad[i] = s.radius;
+      this.len[i] = L;
+      this.rad[i] = R;
       this.mass[i] = m;
       this.invM[i] = 1 / m;
-      const I = (m * (s.length * s.length + 4 * s.radius * s.radius)) / 12;
-      this.invI[i] = 1 / I;
-      this.aniso[i] = s.aniso;
-      this.parent[i] = s.parent;
-      this.rest[i] = s.restAngle;
-      this.range[i] = s.range;
+      this.invI[i] = 1 / ((m * (L * L + 4 * R * R)) / 12);
       if (i > 0) {
         const p = segs[s.parent];
-        this.pAnchor[i] = (s.attach * p.length) / 2;
-        const maxT = s.strength * PHYS.torqueScale * m * s.length;
+        this.pAnchor[i] = (s.attach * p.length * f) / 2;
+        const maxT = s.strength * PHYS.torqueScale * m * L;
         this.maxT[i] = maxT;
         this.kp[i] = s.stiffness * PHYS.kpScale * maxT;
         this.kd[i] = this.kp[i] * PHYS.kdRatio;
       }
     }
     this.totalMass = total;
-    this.place(x, y, angle);
+  }
+
+  /** Grow (or shrink) in place: keeps the root and every segment angle, re-lays the chain. */
+  regrow(g: Genome, f: number) {
+    this.applyScale(g, f);
+    for (let i = 1; i < this.n; i++) {
+      const p = this.parent[i];
+      this.x[i] = this.x[p] + Math.cos(this.a[p]) * this.pAnchor[i] + Math.cos(this.a[i]) * this.len[i] * 0.5;
+      this.y[i] = this.y[p] + Math.sin(this.a[p]) * this.pAnchor[i] + Math.sin(this.a[i]) * this.len[i] * 0.5;
+    }
+    this.updateTrig();
+  }
+
+  /** Total mass this body would have at developmental scale `f`. */
+  massAt(f: number): number {
+    return (this.totalMass / (this.scale * this.scale)) * f * f;
   }
 
   /** Lay out the body in its rest pose with the root at (x, y). */

@@ -15,6 +15,9 @@ import { SpeciesRegistry } from './species';
 import { CELL, EVENT_INFO, EventType, KMAX, ROCK_RADIUS, World } from './world';
 
 export const SAVE_VERSION = 1;
+/** Birth size and growth increment for developmental growth. */
+const DEV_BIRTH_SCALE = 0.6;
+const DEV_STEP = 0.05;
 const NEURAL_EVERY = 4; // 15 Hz at 60 Hz physics
 const ENV_EVERY = 12; // 5 Hz
 const STATS_EVERY = 60; // 1 Hz
@@ -213,9 +216,9 @@ export class Simulation {
    * Create an organism. If `parent` is null the energy is seeded from outside
    * the ecosystem (founders, immigrants, user spawns) and recorded as such.
    */
-  addOrganism(g: Genome, x: number, y: number, angle: number, parent: Organism | null, manual: boolean, energyFrac = 0.6, energy?: number, parent2?: Organism | null): Organism {
+  addOrganism(g: Genome, x: number, y: number, angle: number, parent: Organism | null, manual: boolean, energyFrac = 0.6, energy?: number, parent2?: Organism | null, scale = 1): Organism {
     const p = this.safePoint(x, y);
-    const o = new Organism(this.nextOrgId++, g, p.x, p.y, angle, 0, this.time);
+    const o = new Organism(this.nextOrgId++, g, p.x, p.y, angle, 0, this.time, scale);
     o.energy = energy !== undefined ? Math.min(energy, o.Emax) : o.Emax * energyFrac;
     o.manual = manual;
     if (!parent) this.ledger.seeded += o.energy + o.mass * ENERGY.buildPerMass;
@@ -633,8 +636,22 @@ export class Simulation {
       } else if (o.age > g.lifespan && this.rng.chance(dt * (o.age - g.lifespan) / 60)) cause = 'age';
       if (cause) { o.cause = cause; dead.push(o); continue; }
 
+      // developmental growth: juveniles grow toward adult size, paying build cost
+      if (o.growth < 1) {
+        const goal = DEV_BIRTH_SCALE + (1 - DEV_BIRTH_SCALE) * Math.min(1, o.age / Math.max(1, g.maturity));
+        if (goal - o.growth >= DEV_STEP || (goal >= 1 && o.growth < 1)) {
+          const next = Math.min(1, goal, o.growth + DEV_STEP);
+          const cost = Math.max(0, (o.body.massAt(next) - o.mass)) * ENERGY.buildPerMass;
+          if (o.energy - cost > o.Emax * 0.3) {
+            o.energy -= cost;
+            this.ledger.build += cost;
+            o.setGrowth(next);
+          }
+        }
+      }
+
       // reproduction
-      if (o.repro > 0 && o.age > g.maturity && this.time - o.lastRepro > ENERGY.reproCooldown &&
+      if (o.repro > 0 && o.age > g.maturity && o.growth >= 1 && this.time - o.lastRepro > ENERGY.reproCooldown &&
         o.energy > g.reproThreshold * o.Emax && o.health > 0.5) {
         if (this.organisms.length + births.length >= this.settings.populationCap) { this.capBlocked = true; continue; }
         births.push(() => this.reproduce(o));
@@ -678,8 +695,11 @@ export class Simulation {
     } else {
       childG = mutateGenome(parent.genome, this.rng, this.ids, this.settings.mutation);
     }
-    const childMass = genomeMass(childG);
-    const invest = parent.energy * g.offspringInvest;
+    const dev = !!this.settings.development;
+    const scale = dev ? DEV_BIRTH_SCALE : 1;
+    const childMass = genomeMass(childG) * scale * scale;
+    let invest = parent.energy * g.offspringInvest;
+    if (dev) invest = Math.min(invest, childG.bio.storage * ENERGY.storagePerMass * childMass);
     const build = childMass * ENERGY.buildPerMass;
     const payers = mate ? [parent, mate] : [parent];
     for (const p of payers) {
@@ -696,7 +716,7 @@ export class Simulation {
     const back = parent.body.extent() + 6;
     const ang = parent.heading + Math.PI + this.rng.range(-0.8, 0.8);
     const x = parent.x + Math.cos(ang) * back, y = parent.y + Math.sin(ang) * back;
-    const child = this.addOrganism(childG, x, y, this.rng.range(-Math.PI, Math.PI), parent, false, 0, invest, mate);
+    const child = this.addOrganism(childG, x, y, this.rng.range(-Math.PI, Math.PI), parent, false, 0, invest, mate, scale);
     this.secBirths++;
     this.totalBirths++;
     this.secMutations += childG.mutations.length;
@@ -1193,7 +1213,7 @@ export class Simulation {
           lastAttacked: o.lastAttacked, attackedBy: o.attackedBy, lastIntake: o.lastIntake, speed: o.speed,
           moveAcc: this.moveAcc.get(o.id) ?? 0,
           prevHidden: Array.from(o.brain.prevHidden), resistance: o.body.resistance, torque: Array.from(o.body.torque), touch: Array.from(o.body.touch),
-          lastWork: o.body.lastWork, lastEffort: o.body.lastEffort, drainOther: o.drainOther, drainStress: o.drainStress,
+          lastWork: o.body.lastWork, lastEffort: o.body.lastEffort, drainOther: o.drainOther, drainStress: o.drainStress, growth: o.growth,
         },
       })),
       immigrationTimer: this.immigrationTimer,
@@ -1244,7 +1264,7 @@ export class Simulation {
     for (const s of d.organisms) {
       if (!isGenomeLike(s.genome)) continue;
       validateGenome(s.genome, sim.rng, sim.ids);
-      const o = new Organism(s.id, s.genome, s.body.x[0], s.body.y[0], s.body.a[0], s.energy, s.birthTime);
+      const o = new Organism(s.id, s.genome, s.body.x[0], s.body.y[0], s.body.a[0], s.energy, s.birthTime, typeof s.rt?.growth === 'number' ? s.rt.growth : 1);
       if (s.body.x.length === o.body.n) {
         o.body.x.set(s.body.x); o.body.y.set(s.body.y); o.body.a.set(s.body.a);
         o.body.vx.set(s.body.vx); o.body.vy.set(s.body.vy); o.body.w.set(s.body.w);

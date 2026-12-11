@@ -149,3 +149,41 @@ describe('morphological innovation tracker', () => {
     expect(sim.innovations.length).toBe(1); // reported once
   });
 });
+
+describe('developmental growth', () => {
+  it('offspring are born small, pay to grow, reach adult size before reproducing, and survive a save', () => {
+    const s = world('dev-1', { pop: 30 });
+    s.development = true;
+    const sim = new Simulation(s);
+    const parent = sim.organisms[0];
+    parent.energy = parent.Emax;
+    const adultMass = parent.mass;
+    const child = sim.reproduce(parent)!;
+    expect(child).toBeTruthy();
+    expect(child.growth).toBeCloseTo(0.6, 5);
+    expect(child.mass).toBeLessThan(genomeMass(child.genome) * 0.5);
+    expect(child.energy).toBeLessThanOrEqual(child.Emax + 1e-9);
+    // never reproduces while juvenile
+    child.repro = 1;
+    for (let i = 0; i < 60 * 40 && child.alive; i++) {
+      child.energy = Math.max(child.energy, child.Emax * 0.9);
+      sim.step();
+      if (child.growth < 1) expect(child.offspring).toBe(0);
+    }
+    if (child.alive) {
+      expect(child.growth).toBeGreaterThan(0.6);
+      // body segments stay connected after regrowth
+      const b = child.body;
+      for (let i = 1; i < b.n; i++) expect(Math.hypot(b.x[i] - b.x[b.parent[i]], b.y[i] - b.y[b.parent[i]])).toBeLessThan((b.len[i] + b.len[b.parent[i]]) * 0.75);
+    }
+    expect(adultMass).toBeGreaterThan(0);
+    const back = Simulation.deserialize(JSON.parse(JSON.stringify(sim.serialize())));
+    for (const o of sim.organisms) {
+      const c = back.byId.get(o.id)!;
+      expect(c.growth).toBe(o.growth);
+      expect(c.mass).toBeCloseTo(o.mass, 9);
+    }
+    run(sim, 5); run(back, 5);
+    expect(back.organisms.map((o) => o.x)).toEqual(sim.organisms.map((o) => o.x));
+  });
+});

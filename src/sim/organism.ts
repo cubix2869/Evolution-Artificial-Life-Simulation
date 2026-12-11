@@ -94,22 +94,25 @@ export class Organism {
   ext = 0;
   /** Cached body-form signature (innovation tracker). */
   formKey = '';
+  /** Developmental scale: 1 = adult. Below 1 only when developmental growth is enabled. */
+  growth = 1;
   private prevX: number;
   private prevY: number;
   private jointIn: number[] = [];
   private jointOut: number[] = [];
-  readonly mass: number;
-  readonly mass75: number;
-  readonly basalRate: number;
-  readonly upkeepRate: number;
+  mass: number;
+  mass75: number;
+  basalRate: number;
+  upkeepRate: number;
   lastIntake = 0;
   /** Breakdown of the last second of energy expenditure (for inspector). */
   budget = { basal: 0, move: 0, neural: 0, sensor: 0, stress: 0, intake: 0 };
 
-  constructor(id: number, genome: Genome, x: number, y: number, angle: number, energy: number, time: number) {
+  constructor(id: number, genome: Genome, x: number, y: number, angle: number, energy: number, time: number, scale = 1) {
     this.id = id;
     this.genome = genome;
-    this.body = new Body(genome, x, y, angle);
+    this.body = new Body(genome, x, y, angle, scale);
+    this.growth = scale;
     this.brain = new Brain(genome.brain);
     this.mass = this.body.totalMass;
     this.mass75 = Math.pow(this.mass, 0.75);
@@ -120,13 +123,8 @@ export class Organism {
     this.prevY = y;
     this.startX = x;
     this.startY = y;
-    const b = genome.bio;
-    this.basalRate = ENERGY.basal * b.metabolism * this.mass75 * (1 + (b.tempTol - 0.1) * 0.6);
-    this.upkeepRate =
-      ENERGY.neuralPerConn * this.brain.activeConnections +
-      ENERGY.sensorCost * (b.sensorRange / 100) * (b.fov / 2) +
-      ENERGY.chemCost * b.chemSense +
-      (ENERGY.defenseCost * b.defense + ENERGY.toxResistCost * b.toxResist) * this.mass75;
+    this.basalRate = 0; this.upkeepRate = 0;
+    this.updateRates();
     for (let i = 1; i < genome.segments.length; i++) {
       this.jointIn.push(this.brain.inIndex.get(jointInLabel(genome.segments[i].id)) ?? -1);
       this.jointOut.push(this.brain.outIndex.get(jointOutLabel(genome.segments[i].id)) ?? -1);
@@ -290,6 +288,28 @@ export class Organism {
   resetOdometry() {
     this.prevX = this.body.x[0];
     this.prevY = this.body.y[0];
+  }
+
+  /** Recompute mass-dependent rates (after birth or growth). */
+  private updateRates() {
+    const b = this.genome.bio;
+    this.basalRate = ENERGY.basal * b.metabolism * this.mass75 * (1 + (b.tempTol - 0.1) * 0.6);
+    this.upkeepRate =
+      ENERGY.neuralPerConn * this.brain.activeConnections +
+      ENERGY.sensorCost * (b.sensorRange / 100) * (b.fov / 2) +
+      ENERGY.chemCost * b.chemSense +
+      (ENERGY.defenseCost * b.defense + ENERGY.toxResistCost * b.toxResist) * this.mass75;
+  }
+
+  /** Developmental growth: rescale the body and every mass-dependent quantity. */
+  setGrowth(f: number) {
+    this.body.regrow(this.genome, f);
+    this.growth = f;
+    this.mass = this.body.totalMass;
+    this.mass75 = Math.pow(this.mass, 0.75);
+    this.Emax = this.genome.bio.storage * ENERGY.storagePerMass * this.mass;
+    this.energy = Math.min(this.energy, this.Emax);
+    this.updateRates();
   }
 
   /** Physical size (approximate length). */
