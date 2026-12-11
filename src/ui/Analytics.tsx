@@ -134,6 +134,18 @@ export function AnalyticsPanel() {
           <div className="legend" style={{ marginTop: 6 }}>{speciesSeries.map((s) => <span key={s.label}><i style={{ background: s.color }} />{s.label}</span>)}</div>
         </div>
       )}
+      {group === 'Species' && (() => {
+        const plans: [SeriesKey, string][] = [['planVermiform', 'hsl(160,32%,60%)'], ['planRadial', 'hsl(35,40%,62%)'], ['planBilateral', 'hsl(200,38%,64%)'], ['planAsymmetric', 'hsl(285,30%,66%)']];
+        const series = plans.map(([k, c]) => mk(k, c));
+        return (
+          <div className="card" style={{ marginTop: 12 }}>
+            <h3><span>Population by founding body plan (stacked)</span><span className="mono muted">organisms</span></h3>
+            <Chart series={series} stacked height={160} range={range} annotations={annotations} />
+            <div className="legend" style={{ marginTop: 6 }}>{plans.map(([k, c]) => <span key={k}><i style={{ background: c }} />{SERIES_INFO[k].label}</span>)}</div>
+            <div className="note" style={{ marginTop: 6 }}>Each lineage keeps the body plan of the founder it descends from, even as its body evolves.</div>
+          </div>
+        );
+      })()}
       {group === 'Energy' && <EnergyLedger />}
       {GROUPS[group] && (
         <div className="grid2">

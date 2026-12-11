@@ -808,7 +808,9 @@ export class Simulation {
     const n = orgs.length;
     let e = 0, age = 0, mass = 0, segs = 0, hid = 0, conn = 0, spd = 0, eff = 0, stress = 0, sensor = 0, diet = 0, maxGen = 0;
     const sp: Record<number, number> = {};
+    const plans: Record<string, number> = { vermiform: 0, radial: 0, bilateral: 0, asymmetric: 0 };
     for (const o of orgs) {
+      plans[o.genome.architecture] = (plans[o.genome.architecture] ?? 0) + 1;
       e += o.energy / o.Emax; age += o.age; mass += o.mass; segs += o.body.n;
       hid += o.genome.brain.hiddenIds.length; conn += o.brain.activeConnections; spd += o.speed; eff += o.effort;
       stress += o.stress; sensor += o.genome.bio.sensorRange; diet += o.genome.bio.diet;
@@ -829,6 +831,7 @@ export class Simulation {
       efficiency: dist > 0 ? this.secMoveEnergy / dist : 0, maxGen, light: this.world.daylight(),
       dStarvation: this.secCause.starvation, dStress: this.secCause.stress, dToxicity: this.secCause.toxicity,
       dPredation: this.secCause.predation, dAge: this.secCause.age,
+      planVermiform: plans.vermiform, planRadial: plans.radial, planBilateral: plans.bilateral, planAsymmetric: plans.asymmetric,
     };
     this.history.push(this.time, vals, sp);
     this.secBirths = 0; this.secDeaths = 0; this.secMutations = 0; this.secMoveEnergy = 0; this.secDistance = 0;

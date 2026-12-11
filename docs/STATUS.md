@@ -25,7 +25,7 @@ Last updated: 2026-12-11. Section numbers refer to the EVOLUTION master specific
 - Smoothed camera with zoom toward the cursor, follow mode, focus and overview. Rendering has three levels of detail.
 - Inspector with Overview (energy budget), Anatomy (rest-pose diagram with overlays and a segment table), Brain (live network with hover and pin, history sparkline, joint and sensor highlighting in the world, freeze, recurrent toggle, parent diff) and Genome (biological genes, mutations, comparison with the parent, export, spawn copy).
 - Tools: resource, terrain and temperature brushes, the organism tool (random, clone, saved genome), region selection with a comparison card, measurement, and environmental events. An intervention timeline can be exported.
-- Analytics: population, physical, environmental, genetic, mortality, stacked species, and the energy ledger. Charts support time windows, CSV export, and comparison against a saved experiment.
+- Analytics: population, physical, environmental, genetic, mortality, stacked species, population by founding body plan (stacked), and the energy ledger. Charts support time windows, CSV export, and comparison against a saved experiment.
 - Evolutionary history: family tree (collapse, filter, silhouettes), cluster tree, morphological record and trait history.
 - Hall of specimens (bookmarks persist across experiments), a genome editor that marks organisms as engineered, help with model notes, onboarding, observation mode, and a diagnostics overlay.
 - Eight overlays: natural, energy, genetic, physical, ecological (with a field selector), neural, lineage and trail.
