@@ -754,8 +754,9 @@ export class Simulation {
 
   /** Periodic, infrequent upkeep: species representatives and ancestry pruning. */
   private maintenance() {
-    // refresh representatives with an approximate medoid: of a few random candidates,
-    // the one closest on average to a random sample of members (keeps clusters coherent)
+    // refresh representatives with a random current member, as in NEAT. A random
+    // reference lets a drifting lineage split into new clusters; a medoid would
+    // follow the lineage's centre and suppress speciation (measured: no splits in 1500 s).
     const members = new Map<number, Organism[]>();
     for (const o of this.organisms) {
       const l = members.get(o.speciesId);
@@ -764,13 +765,7 @@ export class Simulation {
     for (const [id, l] of members) {
       const s = this.species.byId.get(id);
       if (!s) continue;
-      const sample = Array.from({ length: Math.min(10, l.length) }, () => l[Math.floor(this.statRng.next() * l.length)]);
-      let pick = sample[0], bestD = Infinity;
-      for (let c = 0; c < Math.min(6, sample.length); c++) {
-        let d = 0;
-        for (const m of sample) d += geneticDistance(sample[c].genome, m.genome);
-        if (d < bestD) { bestD = d; pick = sample[c]; }
-      }
+      const pick = l[Math.floor(this.statRng.next() * l.length)];
       s.representative = serializeGenome(pick.genome);
       let dsum = 0, dn = 0;
       for (let k = 0; k < Math.min(8, l.length); k++) {
