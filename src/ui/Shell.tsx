@@ -1,4 +1,6 @@
+import { useState } from 'react';
 import { stopBranch } from '../branch';
+import { soundscape } from '../audio';
 import { useStore, SPEEDS, speedLabel, Tool, Overlay, Panel } from '../store';
 import { Icon } from './icons';
 import { setSpeed, togglePause } from '../actions';
@@ -219,8 +221,23 @@ export function BottomBar() {
           <option value="carrion">Carrion</option>
         </select>
       )}
+      <SoundToggle />
       <button className="ibtn tip up" data-tip="Reset view (R)" onClick={() => view.cam.overview()}>{Icon.focus}</button>
       <button className="ibtn tip up" data-tip="Observation mode (H)" onClick={() => set({ observation: true, uiHidden: true })}>{Icon.eye}</button>
     </div>
+  );
+}
+
+function SoundToggle() {
+  const [on, setOn] = useState(soundscape.on);
+  const toggle = async () => {
+    if (on) { soundscape.disable(); setOn(false); return; }
+    try { await soundscape.enable(); setOn(true); } catch { useStore.getState().toast('Audio is not available in this browser', 'error'); }
+  };
+  return (
+    <button className={`ibtn tip up ${on ? 'on' : ''}`} onClick={toggle}
+      data-tip={on ? 'Ecosystem sound on: drone follows temperature, resources and population; soft tones mark real births and deaths. Click to mute.' : 'Ecosystem sound (off). A quiet soundscape driven by the simulation.'}>
+      {on ? Icon.sound : Icon.mute}
+    </button>
   );
 }

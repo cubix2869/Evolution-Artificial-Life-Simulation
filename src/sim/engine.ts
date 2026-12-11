@@ -99,6 +99,9 @@ export class Simulation {
   ledger: EnergyLedger = { seeded: 0, plantEaten: 0, meatEaten: 0, predationGain: 0, predationDrained: 0, basal: 0, movement: 0, upkeep: 0, stress: 0, feeding: 0, reproductionTransfer: 0, build: 0, carcass: 0 };
   // per-second counters
   private secBirths = 0;
+  /** Cumulative counters for the interface (soundscape, HUD); statistics only. */
+  totalBirths = 0;
+  totalDeaths = 0;
   private secDeaths = 0;
   private secCause: Record<DeathCause, number> = { starvation: 0, stress: 0, toxicity: 0, predation: 0, age: 0 };
   private secMutations = 0;
@@ -665,6 +668,7 @@ export class Simulation {
     const x = parent.x + Math.cos(ang) * back, y = parent.y + Math.sin(ang) * back;
     const child = this.addOrganism(childG, x, y, this.rng.range(-Math.PI, Math.PI), parent, false, 0, invest, mate);
     this.secBirths++;
+    this.totalBirths++;
     this.secMutations += childG.mutations.length;
     return child;
   }
@@ -688,6 +692,7 @@ export class Simulation {
     if (sp && sp.extinct && !this.isLab) this.log('extinction', `${sp.name} extinct`, `after ${(this.time - sp.founded).toFixed(0)} s, peak ${sp.peak}`);
     this.ancestry.markDeath(o.id, this.time, cause);
     this.secDeaths++;
+    this.totalDeaths++;
     this.secCause[cause]++;
   }
 
@@ -981,8 +986,8 @@ export class Simulation {
   }
 
   hud(speed: number, achieved: number, sps: number): Hud {
-    let e = 0, maxGen = 0, genSum = 0, bodies = 0;
-    for (const o of this.organisms) { e += o.energy / o.Emax; maxGen = Math.max(maxGen, o.genome.generation); genSum += o.genome.generation; bodies += o.body.n; }
+    let e = 0, maxGen = 0, genSum = 0, bodies = 0, act = 0;
+    for (const o of this.organisms) { e += o.energy / o.Emax; maxGen = Math.max(maxGen, o.genome.generation); genSum += o.genome.generation; bodies += o.body.n; act += o.effort; }
     const n = this.organisms.length;
     return {
       time: this.time, population: n, maxGen, meanGen: n ? genSum / n : 0,
@@ -990,6 +995,7 @@ export class Simulation {
       daylight: this.world.daylight(), season: this.world.seasonName(), temperature: this.world.meanTemperature(),
       mode: this.settings.mode, speed, achievedSpeed: achieved, stepsPerSec: sps, physMs: this.physMs, neuralMs: this.neuralMs,
       bodies, capBlocked: this.capBlocked, plant: this.world.totalPlant(),
+      births: this.totalBirths, deaths: this.totalDeaths, activity: n ? act / n : 0, plantCapacity: this.world.totalCapacity(),
       lab: this.isLab ? { generation: this.labGeneration, timeLeft: this.settings.lab.evalTime - this.labTimer, best: this.labStats.length ? this.labStats[this.labStats.length - 1].best : 0, bestEver: this.labBestEver.fitness } : undefined,
       name: this.settings.name, preset: this.settings.preset, seed: this.settings.seed,
     };

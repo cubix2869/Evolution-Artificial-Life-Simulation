@@ -27,6 +27,8 @@ export const Icon = {
   clone: P(<><rect x="8" y="8" width="12" height="12" rx="1.5" /><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3" /></>),
   download: P(<><path d="M12 4v11M7 10l5 5 5-5M5 20h14" /></>),
   upload: P(<><path d="M12 20V9M7 14l5-5 5 5M5 4h14" /></>),
+  sound: P(<><path d="M4 9v6h4l5 4V5L8 9z" /><path d="M16 9.5a4 4 0 0 1 0 5M18.5 7a7.5 7.5 0 0 1 0 10" /></>),
+  mute: P(<><path d="M4 9v6h4l5 4V5L8 9z" /><path d="M17 10l4 4M21 10l-4 4" /></>),
   eye: P(<><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></>),
   tree: P(<><path d="M12 3v18M12 8l-6 4M12 8l6 4M6 12v4M18 12v4" /></>),
 };

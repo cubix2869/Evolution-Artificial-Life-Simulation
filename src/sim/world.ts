@@ -480,6 +480,12 @@ export class World {
     return false;
   }
 
+  totalCapacity(): number {
+    let s = 0;
+    for (let i = 0; i < this.K.length; i++) s += this.K[i];
+    return s;
+  }
+
   totalPlant(): number {
     let s = 0;
     for (let i = 0; i < this.R.length; i++) s += this.R[i];

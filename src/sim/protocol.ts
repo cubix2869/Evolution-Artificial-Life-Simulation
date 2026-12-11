@@ -35,6 +35,13 @@ export interface Hud {
   capBlocked: boolean;
   lab?: { generation: number; timeLeft: number; best: number; bestEver: number };
   plant: number;
+  /** Total plant carrying capacity (for resource abundance as a fraction). */
+  plantCapacity: number;
+  /** Cumulative births and deaths since load (interface only). */
+  births: number;
+  deaths: number;
+  /** Mean motor effort output across organisms, 0..1 (neural drive). */
+  activity: number;
   name: string;
   preset: string;
   seed: string;

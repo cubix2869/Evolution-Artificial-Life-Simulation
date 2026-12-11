@@ -151,6 +151,17 @@ test('a counterfactual fork keeps branch A running and comparable live', async (
   await page.keyboard.press('Escape');
 });
 
+test('ecosystem sound is off by default and toggles on and off', async () => {
+  const btn = tip('Ecosystem sound');
+  assert.doesNotMatch(await btn.getAttribute('class'), /\bon\b/);
+  await btn.click();
+  await page.waitForTimeout(1500); // a few HUD updates drive the soundscape
+  assert.match(await btn.getAttribute('class'), /\bon\b/);
+  await btn.click();
+  await page.waitForTimeout(300);
+  assert.doesNotMatch(await btn.getAttribute('class'), /\bon\b/);
+});
+
 test('no uncaught page errors occurred', () => {
   assert.deepEqual(errors, []);
 });

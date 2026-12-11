@@ -1,3 +1,4 @@
+import { soundscape } from './audio';
 import { useCallback, useEffect, useState } from 'react';
 import { client } from './client';
 import { useStore, SPEEDS, Overlay } from './store';
@@ -28,7 +29,7 @@ export function App() {
     let lastHud = 0;
     c.onHud = (h) => {
       const now = performance.now();
-      if (now - lastHud > 120) { lastHud = now; useStore.setState({ hud: h }); }
+      if (now - lastHud > 120) { lastHud = now; useStore.setState({ hud: h }); soundscape.update(h, useStore.getState().paused); }
     };
     c.onDetail = (d) => {
       const st = useStore.getState();
