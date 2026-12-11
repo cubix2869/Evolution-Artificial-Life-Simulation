@@ -1,0 +1,251 @@
+import type { FieldsMsg, TerrainMsg } from '../sim/protocol';
+import { Noise2D } from '../sim/noise';
+import { Rng } from '../sim/rng';
+
+const ROCK_R = 16 * 0.72;
+
+function smooth(e0: number, e1: number, x: number) {
+  const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0)));
+  return t * t * (3 - 2 * t);
+}
+
+/** Bilinear sample of a grid field at fractional grid coords. */
+function bil(f: ArrayLike<number>, GW: number, GH: number, gx: number, gy: number) {
+  gx = Math.max(0, Math.min(GW - 1.001, gx)); gy = Math.max(0, Math.min(GH - 1.001, gy));
+  const x0 = Math.floor(gx), y0 = Math.floor(gy), tx = gx - x0, ty = gy - y0, i = y0 * GW + x0;
+  const a = f[i], b = f[i + 1], c = f[i + GW], d = f[i + GW + 1];
+  return (a + (b - a) * tx) * (1 - ty) + (c + (d - c) * tx) * ty;
+}
+
+/**
+ * Pre-rendered terrain layers: organic ground (static), water (rebuilt when
+ * the water level moves), rocks (rebuilt when obstacles change), and
+ * low-resolution field layers for vegetation, carrion and overlays.
+ */
+export class TerrainLayers {
+  t: TerrainMsg;
+  ground: HTMLCanvasElement;
+  water: HTMLCanvasElement;
+  rocks: HTMLCanvasElement;
+  veg: HTMLCanvasElement;
+  meat: HTMLCanvasElement;
+  overlay: HTMLCanvasElement;
+  grain: HTMLCanvasElement;
+  scale: number;
+  waterLevel = NaN;
+  rockVersion = -1;
+  overlayKey = '';
+
+  constructor(t: TerrainMsg) {
+    this.t = t;
+    this.scale = Math.min(1, 2400 / Math.max(t.W, t.H));
+    this.ground = document.createElement('canvas');
+    this.water = document.createElement('canvas');
+    this.rocks = document.createElement('canvas');
+    this.veg = document.createElement('canvas');
+    this.meat = document.createElement('canvas');
+    this.overlay = document.createElement('canvas');
+    this.grain = makeGrain();
+    for (const c of [this.veg, this.meat, this.overlay]) { c.width = t.GW; c.height = t.GH; }
+    this.buildGround();
+    this.buildWater(t.waterLevel);
+    this.buildRocks();
+  }
+
+  update(t: TerrainMsg) {
+    const reground = t.seed !== this.t.seed || t.W !== this.t.W || t.style !== this.t.style;
+    this.t = t;
+    if (reground) { this.buildGround(); this.waterLevel = NaN; }
+    this.buildWater(t.waterLevel);
+    this.buildRocks();
+  }
+
+  private buildGround() {
+    const { t } = this;
+    const W = Math.round(t.W * this.scale * 0.5), H = Math.round(t.H * this.scale * 0.5);
+    const c = this.ground;
+    c.width = W; c.height = H;
+    const ctx = c.getContext('2d')!;
+    const img = ctx.createImageData(W, H);
+    const n1 = new Noise2D(new Rng(t.seed + ':g1'));
+    const n2 = new Noise2D(new Rng(t.seed + ':g2'));
+    const d = img.data;
+    const flat = t.style === 'flat' || t.style === 'arena';
+    for (let py = 0; py < H; py++) {
+      for (let px = 0; px < W; px++) {
+        const wx = (px / W) * t.W, wy = (py / H) * t.H;
+        const gx = wx / t.cell - 0.5, gy = wy / t.cell - 0.5;
+        const e = bil(t.elev, t.GW, t.GH, gx, gy);
+        const m = bil(t.moist, t.GW, t.GH, gx, gy);
+        const f = bil(t.fert, t.GW, t.GH, gx, gy);
+        const temp = bil(t.baseTemp, t.GW, t.GH, gx, gy);
+        const res = bil(t.resist, t.GW, t.GH, gx, gy);
+        const fine = n1.fbm(wx * 0.03, wy * 0.03, 3);
+        const micro = n2.noise(wx * 0.12, wy * 0.12);
+        // base: very dark slate; moisture -> teal-olive, dry -> warm umber, cold -> blue-grey
+        let r = 13, g = 16, b = 18;
+        const lum = flat ? 0 : (e + 0.3) * 7;
+        r += lum; g += lum; b += lum;
+        r += (1 - m) * 6 + Math.max(0, temp) * 4; g += m * 5 + f * 5; b += m * 3 + Math.max(0, -temp) * 6;
+        r += (res - 1) * 3; g += (res - 1) * 4;
+        const tex = fine * 5 + micro * 2.2;
+        r += tex; g += tex; b += tex;
+        // faint contour lines on elevation for geography
+        if (!flat) {
+          const cl = Math.abs(((e * 14) % 1 + 1) % 1 - 0.5);
+          if (cl < 0.035) { r += 4; g += 5; b += 5; }
+        }
+        const i = (py * W + px) * 4;
+        d[i] = r; d[i + 1] = g; d[i + 2] = b; d[i + 3] = 255;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+  }
+
+  private buildWater(level: number) {
+    if (Math.abs(level - this.waterLevel) < 0.004) return;
+    this.waterLevel = level;
+    const { t } = this;
+    const W = t.GW * 4, H = t.GH * 4;
+    const c = this.water;
+    c.width = W; c.height = H;
+    const ctx = c.getContext('2d')!;
+    const img = ctx.createImageData(W, H);
+    const d = img.data;
+    for (let py = 0; py < H; py++) for (let px = 0; px < W; px++) {
+      const gx = px / 4 - 0.5, gy = py / 4 - 0.5;
+      const e = bil(t.elev, t.GW, t.GH, gx, gy);
+      const depth = level - e;
+      const i = (py * W + px) * 4;
+      if (depth < -0.02) { d[i + 3] = 0; continue; }
+      const a = smooth(-0.02, 0.01, depth);
+      const deep = smooth(0, 0.25, depth);
+      // #396778 water, darker with depth
+      d[i] = 57 - deep * 30; d[i + 1] = 103 - deep * 50; d[i + 2] = 120 - deep * 50;
+      d[i + 3] = (0.35 + 0.45 * deep) * 255 * a;
+      // shoreline highlight
+      if (depth > -0.005 && depth < 0.012) { d[i] += 30; d[i + 1] += 40; d[i + 2] += 40; d[i + 3] = Math.max(d[i + 3], 120); }
+    }
+    ctx.putImageData(img, 0, 0);
+  }
+
+  buildRocks() {
+    const { t } = this;
+    if (this.rockVersion === t.version && this.rocks.width) return;
+    this.rockVersion = t.version;
+    const s = this.scale;
+    const c = this.rocks;
+    c.width = Math.round(t.W * s); c.height = Math.round(t.H * s);
+    const ctx = c.getContext('2d')!;
+    ctx.scale(s, s);
+    const cells: [number, number, number][] = [];
+    for (let gy = 0; gy < t.GH; gy++) for (let gx = 0; gx < t.GW; gx++) {
+      if (t.rock[gy * t.GW + gx]) cells.push([gx, gy, gy * t.GW + gx]);
+    }
+    const jit = (i: number, k: number) => { const v = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453; return v - Math.floor(v); };
+    // contact shadow
+    ctx.fillStyle = 'rgba(0,0,0,0.45)';
+    for (const [gx, gy, i] of cells) {
+      ctx.beginPath();
+      ctx.arc((gx + 0.5) * 16 + 2.5, (gy + 0.5) * 16 + 3.5, ROCK_R * (0.95 + jit(i, 1) * 0.25), 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // body
+    for (const [gx, gy, i] of cells) {
+      const cx = (gx + 0.5) * 16 + (jit(i, 2) - 0.5) * 3, cy = (gy + 0.5) * 16 + (jit(i, 3) - 0.5) * 3;
+      const r = ROCK_R * (0.95 + jit(i, 1) * 0.25);
+      const gr = ctx.createRadialGradient(cx - r * 0.35, cy - r * 0.4, r * 0.1, cx, cy, r * 1.05);
+      const l = 26 + jit(i, 4) * 8;
+      gr.addColorStop(0, `rgb(${l + 14},${l + 17},${l + 19})`);
+      gr.addColorStop(0.7, `rgb(${l},${l + 3},${l + 5})`);
+      gr.addColorStop(1, `rgb(${l - 8},${l - 6},${l - 4})`);
+      ctx.fillStyle = gr;
+      ctx.beginPath();
+      const k = 7;
+      for (let a = 0; a <= k; a++) {
+        const ang = (a / k) * Math.PI * 2;
+        const rr = r * (0.88 + jit(i, a + 10) * 0.2);
+        const x = cx + Math.cos(ang) * rr, y = cy + Math.sin(ang) * rr;
+        if (a === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.closePath();
+      ctx.fill();
+    }
+    // fine edge
+    ctx.strokeStyle = 'rgba(140,150,158,0.08)';
+    ctx.lineWidth = 0.6;
+    for (const [gx, gy, i] of cells) {
+      if (jit(i, 5) < 0.5) continue;
+      ctx.beginPath();
+      ctx.arc((gx + 0.5) * 16 - 2, (gy + 0.5) * 16 - 2, ROCK_R * 0.6, Math.PI * 1.1, Math.PI * 1.6);
+      ctx.stroke();
+    }
+  }
+
+  /** Update field layers (vegetation / carrion). */
+  updateFields(f: FieldsMsg) {
+    const { GW, GH } = this.t;
+    paint(this.veg, GW, GH, (i, d) => {
+      const v = f.R[i] / 255;
+      // pale desaturated olive-green, alpha by biomass
+      d[0] = 92 + v * 40; d[1] = 120 + v * 50; d[2] = 72 + v * 10; d[3] = Math.min(255, Math.pow(v, 0.8) * 150);
+    });
+    paint(this.meat, GW, GH, (i, d) => {
+      const v = f.M[i] / 255;
+      d[0] = 150; d[1] = 92; d[2] = 82; d[3] = Math.min(255, v * 170);
+    });
+  }
+
+  /** Ecological overlay for a chosen field. */
+  updateOverlay(field: string, f: FieldsMsg) {
+    const { GW, GH } = this.t;
+    const t = this.t;
+    paint(this.overlay, GW, GH, (i, d) => {
+      switch (field) {
+        case 'temperature': {
+          const v = f.temp[i] / 100; // -1.27..1.27
+          if (v >= 0) { d[0] = 215; d[1] = 140; d[2] = 104; } else { d[0] = 110; d[1] = 160; d[2] = 205; }
+          d[3] = Math.min(200, Math.abs(v) * 170);
+          break;
+        }
+        case 'toxicity': d[0] = 175; d[1] = 168; d[2] = 96; d[3] = (f.tox[i] / 255) * 200; break;
+        case 'moisture': d[0] = 80; d[1] = 140; d[2] = 170; d[3] = t.moist[i] * 160; break;
+        case 'resistance': { const v = Math.max(0, Math.min(1, (t.resist[i] - 0.6) / 1.8)); d[0] = 200; d[1] = 170; d[2] = 120; d[3] = v * 170; break; }
+        case 'scent': d[0] = 170; d[1] = 160; d[2] = 238; d[3] = Math.min(220, f.scent[i] * 2); break;
+        case 'carrion': d[0] = 201; d[1] = 106; d[2] = 114; d[3] = Math.min(230, f.M[i] * 1.5); break;
+        default: { // plant density relative to capacity
+          const v = f.R[i] / 255, k = f.K[i] / 255;
+          d[0] = 200; d[1] = 221; d[2] = 118; d[3] = Math.min(220, v * 220);
+          if (k > 0.02 && v < k * 0.25) { d[0] = 215; d[1] = 165; d[2] = 104; d[3] = Math.max(d[3], 60); }
+        }
+      }
+    });
+  }
+}
+
+function paint(c: HTMLCanvasElement, W: number, H: number, fn: (i: number, d: Uint8ClampedArray | number[]) => void) {
+  const ctx = c.getContext('2d')!;
+  const img = ctx.createImageData(W, H);
+  const d = img.data;
+  const px = [0, 0, 0, 0];
+  for (let i = 0; i < W * H; i++) {
+    px[0] = 0; px[1] = 0; px[2] = 0; px[3] = 0;
+    fn(i, px);
+    d[i * 4] = px[0]; d[i * 4 + 1] = px[1]; d[i * 4 + 2] = px[2]; d[i * 4 + 3] = px[3];
+  }
+  ctx.putImageData(img, 0, 0);
+}
+
+function makeGrain(): HTMLCanvasElement {
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 256;
+  const ctx = c.getContext('2d')!;
+  const img = ctx.createImageData(256, 256);
+  const r = new Rng('grain');
+  for (let i = 0; i < 256 * 256; i++) {
+    const v = r.next() * 255;
+    img.data[i * 4] = v; img.data[i * 4 + 1] = v; img.data[i * 4 + 2] = v; img.data[i * 4 + 3] = 18;
+  }
+  ctx.putImageData(img, 0, 0);
+  return c;
+}

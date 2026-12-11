@@ -1,0 +1,142 @@
+import { useEffect, useState } from 'react';
+import { useStore } from '../store';
+import { Icon } from './icons';
+import { AnalyticsPanel } from './Analytics';
+import { HistoryPanel } from './History';
+import { LaboratoryPanel, ExperimentPanel } from './Laboratory';
+import { deleteSpecimen, downloadText, listSpecimens, pickFile, putSpecimen, StoredSpecimen } from '../persistence/db';
+import { GenomeThumb } from './Anatomy';
+import { BIO_RANGES, Genome, LIMITS, cloneGenome, isGenomeLike } from '../sim/genome';
+import { compareTraits, geneticDistance, syncMirrors } from '../sim/mutation';
+
+export function Drawers() {
+  const panel = useStore((s) => s.panel);
+  const set = useStore((s) => s.set);
+  if (!panel) return null;
+  const titles: Record<string, string> = { analytics: 'Observation records', history: 'Evolutionary history', laboratory: 'Laboratory', experiment: 'New experiment', specimens: 'Hall of specimens', help: 'Controls & model notes' };
+  const narrow = panel === 'experiment' || panel === 'help' || panel === 'specimens' || panel === 'laboratory';
+  return (
+    <div className={`drawer ${narrow ? 'narrow' : ''}`} style={narrow ? { width: 'min(500px, calc(100vw - 88px))' } : undefined}>
+      <div className="drawer-head">
+        <h2>{titles[panel]}</h2>
+        <span className="spacer" />
+        <button className="ibtn" onClick={() => set({ panel: null })}>{Icon.close}</button>
+      </div>
+      <div className="drawer-body">
+        {panel === 'analytics' && <AnalyticsPanel />}
+        {panel === 'history' && <HistoryPanel />}
+        {panel === 'laboratory' && <LaboratoryPanel />}
+        {panel === 'experiment' && <ExperimentPanel />}
+        {panel === 'specimens' && <Specimens />}
+        {panel === 'help' && <Help />}
+      </div>
+    </div>
+  );
+}
+
+function Specimens() {
+  const [list, setList] = useState<StoredSpecimen[]>([]);
+  const [cmp, setCmp] = useState<string[]>([]);
+  const [editing, setEditing] = useState<StoredSpecimen | null>(null);
+  const toast = useStore((s) => s.toast);
+  const refresh = () => listSpecimens().then(setList);
+  useEffect(() => { refresh(); }, []);
+  const use = (sp: StoredSpecimen) => {
+    useStore.setState({ clipboardGenome: sp.genome as Genome, tool: 'organism', panel: null });
+    useStore.getState().setToolOpts({ spawnKind: 'specimen' });
+    toast('Click in the world to introduce this specimen');
+  };
+  const a = list.find((x) => x.id === cmp[0]), b = list.find((x) => x.id === cmp[1]);
+  if (editing) return <GenomeEditor sp={editing} onDone={() => { setEditing(null); refresh(); }} />;
+  return (
+    <div>
+      <div className="note" style={{ marginBottom: 12 }}>Bookmarked organisms and laboratory results are preserved here across experiments. Select two to compare.</div>
+      <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
+        <button className="btn" onClick={async () => { const t = await pickFile('.json'); if (!t) return; try { const p = JSON.parse(t); const g = p.genome ?? p; if (!isGenomeLike(g)) throw new Error('not a genome file'); await putSpecimen({ id: `import-${Date.now()}`, name: 'Imported genome', savedAt: Date.now(), source: 'file', genome: g }); refresh(); } catch (e) { toast(`Import failed: ${(e as Error).message}`, 'error'); } }}>{Icon.upload}Import genome</button>
+      </div>
+      {a && b && (
+        <div className="card" style={{ marginBottom: 12 }}>
+          <h3><span>{a.name} vs {b.name}</span><span className="mono">d={geneticDistance(a.genome as Genome, b.genome as Genome).toFixed(2)}</span></h3>
+          <div className="diffs">{compareTraits(a.genome as Genome, b.genome as Genome).map((r) => <span key={r.label} style={{ display: 'contents' }}><span className="dim">{r.label}</span><span className="v">{r.text}</span></span>)}</div>
+        </div>
+      )}
+      <div className="list">
+        {list.map((sp) => {
+          const g = sp.genome as Genome;
+          return (
+            <div key={sp.id} className="item" style={{ gridTemplateColumns: '24px 104px 1fr', alignItems: 'center' }}>
+              <input type="checkbox" checked={cmp.includes(sp.id)} onChange={(e) => setCmp(e.target.checked ? [...cmp, sp.id].slice(-2) : cmp.filter((x) => x !== sp.id))} />
+              <GenomeThumb genome={g} hue={g.look.hue} w={100} h={56} />
+              <div>
+                <div>{sp.name}{g.engineered && <span className="tag manual" style={{ marginLeft: 6 }}>engineered</span>}</div>
+                <div className="muted" style={{ fontSize: 11 }}>{sp.source} · {new Date(sp.savedAt).toLocaleDateString()} · {g.segments.length} seg · {g.brain.hiddenIds.length} hidden</div>
+                <div style={{ display: 'flex', gap: 4, marginTop: 4 }}>
+                  <button className="chip" onClick={() => use(sp)}>Introduce</button>
+                  <button className="chip" onClick={() => setEditing(sp)}>Edit genome</button>
+                  <button className="chip" onClick={() => downloadText(`${sp.name.replace(/[^\w-]+/g, '_')}.genome.json`, JSON.stringify({ format: 'evolution-genome', version: 1, genome: g }, null, 1))}>Export</button>
+                  <button className="chip" onClick={() => deleteSpecimen(sp.id).then(refresh)}>Remove</button>
+                </div>
+              </div>
+            </div>
+          );
+        })}
+        {!list.length && <div className="note">No specimens yet. Bookmark an organism in the inspector, or save a laboratory result.</div>}
+      </div>
+    </div>
+  );
+}
+
+const EDIT_BIO: (keyof typeof BIO_RANGES)[] = ['metabolism', 'diet', 'tempOpt', 'tempTol', 'reproThreshold', 'offspringInvest', 'sensorRange', 'fov', 'oscFreq', 'defense'];
+
+function GenomeEditor({ sp, onDone }: { sp: StoredSpecimen; onDone: () => void }) {
+  const [g, setG] = useState<Genome>(() => cloneGenome(sp.genome as Genome));
+  const toast = useStore((s) => s.toast);
+  const up = (fn: (x: Genome) => void) => { const c = cloneGenome(g); fn(c); syncMirrors(c); setG(c); };
+  return (
+    <div>
+      <div style={{ display: 'flex', gap: 12, alignItems: 'center', marginBottom: 12 }}>
+        <GenomeThumb genome={g} hue={g.look.hue} w={160} h={100} />
+        <div className="note">Edits are previewed live. Saved results are marked as manually engineered and remain marked in any experiment they are introduced into.</div>
+      </div>
+      <div className="label">Biological genes</div>
+      {EDIT_BIO.map((k) => {
+        const [lo, hi] = BIO_RANGES[k];
+        return <div className="field" key={k}><span className="k">{k}</span><input type="range" min={lo} max={hi} step={(hi - lo) / 100} value={g.bio[k]} onChange={(e) => up((x) => { x.bio[k] = +e.target.value; })} /><span className="v">{g.bio[k].toFixed(2)}</span></div>;
+      })}
+      <div className="label" style={{ marginTop: 12 }}>Segments</div>
+      {g.segments.map((s, i) => s.mirrorOf === -1 && (
+        <div key={s.id} className="field" style={{ gridTemplateColumns: '50px 1fr 1fr 1fr' }}>
+          <span className="k mono">{i === 0 ? 'Head' : `#${i}`}</span>
+          <input type="range" title="length" min={LIMITS.length[0]} max={LIMITS.length[1]} step={0.5} value={s.length} onChange={(e) => up((x) => { x.segments[i].length = +e.target.value; })} />
+          <input type="range" title="radius" min={LIMITS.radius[0]} max={Math.min(LIMITS.radius[1], s.length * 0.75)} step={0.1} value={s.radius} onChange={(e) => up((x) => { x.segments[i].radius = +e.target.value; })} />
+          {i > 0 ? <input type="range" title="rest angle" min={-Math.PI} max={Math.PI} step={0.05} value={s.restAngle} onChange={(e) => up((x) => { x.segments[i].restAngle = +e.target.value; })} /> : <span />}
+        </div>
+      ))}
+      <div className="note">Columns: length · radius · rest angle. Values are clamped to valid anatomy when introduced.</div>
+      <div style={{ display: 'flex', gap: 8, marginTop: 14 }}>
+        <button className="btn primary" onClick={() => { const e = { ...g, engineered: true }; putSpecimen({ id: `eng-${Date.now()}`, name: `${sp.name} (engineered)`, savedAt: Date.now(), source: 'genome editor', genome: e }).then(() => { toast('Engineered specimen saved'); onDone(); }); }}>Save as engineered specimen</button>
+        <button className="btn" onClick={onDone}>Cancel</button>
+      </div>
+    </div>
+  );
+}
+
+function Help() {
+  const keys: [string, string][] = [['Space', 'Play / pause'], ['+ / −', 'Simulation speed'], ['F', 'Focus & follow selected organism'], ['Esc', 'Clear selection / close panel'], ['R', 'Reset camera'], ['1–8', 'Natural · Energy · Genetic · Physical · Ecological · Neural · Lineage · Trail'], ['Tab', 'Hide / show interface'], ['H', 'Observation mode'], ['WASD / arrows', 'Pan'], ['Wheel / pinch', 'Zoom at cursor'], ['`', 'Diagnostics']];
+  return (
+    <div>
+      <div className="list" style={{ marginBottom: 18 }}>
+        {keys.map(([k, v]) => <div className="item" key={k} style={{ gridTemplateColumns: '110px 1fr' }}><span className="mono">{k}</span><span className="dim">{v}</span></div>)}
+      </div>
+      <div className="label" style={{ marginBottom: 6 }}>Model notes</div>
+      <div className="note" style={{ fontSize: 12, color: 'var(--text-2)' }}>
+        <p><b>Locomotion.</b> Bodies are rigid capsule segments linked by motorised revolute joints (PD control, torque-limited). The world is top-down with no gravity: organisms move only by pushing against the ground through anisotropic resistance (sideways drag exceeds lengthwise drag), a simplified resistive-force model. With resistance removed the centre of mass cannot move; this is covered by automated tests.</p>
+        <p><b>Brains.</b> Each organism runs a small recurrent network (tanh) at 15 Hz. Inputs: energy, integrity, age, head speed and spin, an internal oscillator, three-sector vision for food and organisms (blocked by rocks, shortened at night), left/right chemical antennae, signal chemical, temperature deviation, terrain, toxicity, touch, light, and joint angles. Outputs: one target angle per joint, feeding, reproduction readiness, signal emission and motor effort. No output encodes a behaviour such as "hunt".</p>
+        <p><b>Metabolism.</b> Basal cost ∝ mass^0.75 (allometric abstraction), plus mechanical work |τ·ω|, activation, neural/sensory upkeep, thermal stress ∝ (deviation beyond tolerance)², feeding and signalling. Energy enters only through feeding; plants grow logistically and are the environment's energy input.</p>
+        <p><b>Reproduction.</b> Asexual by default when mature, above a genetic energy threshold, after a cooldown and with readiness output. The parent pays the offspring's starting energy plus body construction; offspring inherit a mutated copy of the genome. Optional sexual mode uses gene-identity-aligned crossover.</p>
+        <p><b>Clusters.</b> "Species" are genetic clusters defined by a distance threshold. This is an operational simulation definition, not biological taxonomy or phylogeny.</p>
+        <p><b>Determinism.</b> Experiments are seeded (sfc32 PRNG, saved with state). Re-running the same seed and settings in the same browser reproduces results closely; cross-device floating-point differences may cause divergence.</p>
+      </div>
+    </div>
+  );
+}
