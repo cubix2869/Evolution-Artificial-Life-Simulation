@@ -99,6 +99,24 @@ describe('evolution', () => {
     }
   });
 
+  it('efficiency trials score measured displacement per unit of energy, and selection raises it', () => {
+    const s = getPreset('longwalk').build();
+    s.seed = 'eff'; s.lab.populationSize = 24; s.lab.evalTime = 8; s.lab.objective = 'efficiency'; s.lab.spinPenalty = 0;
+    const sim = new Simulation(s);
+    run(sim, 3);
+    for (const o of sim.organisms) {
+      const c = o.body.com({ x: 0, y: 0 });
+      const measured = Math.hypot(c.x - o.startX, c.y - o.startY);
+      expect(o.energyUsed).toBeGreaterThan(0);
+      expect(sim.labFitness(o).fitness).toBeCloseTo((measured / (o.energyUsed + 1)) * 100, 9);
+    }
+    run(sim, 8 * 12);
+    const st = sim.labStats;
+    const early = st.slice(0, 2).reduce((a, x) => a + x.mean, 0) / 2;
+    const late = st.slice(-3).reduce((a, x) => a + x.mean, 0) / 3;
+    expect(late).toBeGreaterThan(early);
+  }, 120000);
+
   it('selection in the laboratory improves the best measured displacement over generations', () => {
     const s = getPreset('longwalk').build();
     s.seed = 'select';
