@@ -217,6 +217,7 @@ function Trial() {
           <option value="target">Reach a resource (new trial required)</option>
         </select>
       </div>
+      {s.lab.objective === 'target' && <div className="note" style={{ marginBottom: 10 }}>Chemotaxis assay: the resource sits in a cone of food that can be smelt from every start. Each genome swims twice from the same spot, 300 units away, facing opposite ways round the resource, and is scored on the average, so only movement guided by the senses pays off.</div>}
       <Slider label="Evaluation time" value={s.lab.evalTime} min={5} max={60} step={1} onChange={(v) => setSetting('lab.evalTime', v)} fmt={(v) => v + 's'} />
       <Slider label="Energy penalty" value={s.lab.energyPenalty} min={0} max={0.2} step={0.005} onChange={(v) => setSetting('lab.energyPenalty', v)} fmt={(v) => v.toFixed(3)} />
       <Slider label="Spin penalty" value={s.lab.spinPenalty} min={0} max={3} step={0.05} onChange={(v) => setSetting('lab.spinPenalty', v)} fmt={(v) => v.toFixed(2)} />

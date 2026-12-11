@@ -6,6 +6,8 @@ Measurements and the reasoning behind each change are in [STATUS.md](STATUS.md).
 
 ### Ecology and evolution
 - **Body plans coexist.** Limbs feather on the return stroke (oar feathering), so limbed bodies can row. Before this, only worm-like undulation swam well and vermiforms replaced every other body plan within ten minutes in every run. Now 2–4 plans are usually still alive at 15 minutes, and which plan does best changes from seed to seed. Laboratory → Conditions → Limb feathering turns it off for comparison.
+- **Chemotaxis evolves in the Laboratory.** Target trials now run each genome twice from mirrored starts and score the mean, and the target sits in a steeper cone of food. Before, a shared random start heading decided who won and the smell difference was tiny, so steering could never be selected. Now populations evolve to move 14–76 units up the gradient in a 20 s trial (from 0) in six of seven runs.
+- **Rhythmic motor control** (opt-in): joints follow a built-in oscillation and the brain sets each joint's stroke strength.
 - **New chart:** population by founding body plan (Observation → Species).
 - **Predation that lasts:** every body plan gets an omnivorous ancestor, bites reach prey at the mouth, and bites are stronger. Carnivores now last 10–15 minutes at least, and on some seeds the full hour.
 - **Climate drift** (GENESIS uses 0.5): slow warming and cooling cycles and recurring dry eras, so long runs keep changing.
@@ -28,7 +30,7 @@ Measurements and the reasoning behind each change are in [STATUS.md](STATUS.md).
 
 ### Tried and not kept (details in STATUS.md)
 - Crowding disease, thicket drag, a gape limit on bites and grazing at limb tips, as ways to stop the worm sweep. Oar feathering fixed the real cause.
-- A prey-bearing sense, a gentler plant penalty for omnivores, a square-root food sense, contrast-based smell, a two-hemisphere brain and a dedicated left-right turn command. None of them made carnivores last longer or got steering to evolve.
+- A prey-bearing sense, a gentler plant penalty for omnivores, a square-root food sense, contrast-based smell, a two-hemisphere brain and a dedicated left-right turn command. None of them made carnivores last longer or got steering to evolve in the old target trials.
 
 ### Tools
 - `scripts/min-pop.ts` (lowest population through a winter), `scripts/long-run.ts`, `scripts/lineage-probe.ts`, `scripts/predation-probe.ts`, `scripts/signal-probe.ts`, `scripts/sexual-probe.ts`.
