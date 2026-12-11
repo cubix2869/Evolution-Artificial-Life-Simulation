@@ -114,9 +114,9 @@ function preset(id: PresetId, name: string, purpose: string, patch: (s: SimSetti
 export const PRESETS: PresetInfo[] = [
   preset('genesis', 'GENESIS', 'Abundant resources and diverse primitive organisms. Observe foundational evolutionary behaviour.', () => {}),
   preset('scarcity', 'SCARCITY', 'Limited, unevenly distributed resources. Selection pressure on energy conservation and efficient movement.', (s) => {
-    s.world.abundance = 0.55;
-    s.world.patchiness = 3.2;
-    s.world.regen = 0.03;
+    s.world.abundance = 0.8;
+    s.world.patchiness = 1.9;
+    s.world.regen = 0.035;
     s.initialPopulation = 120;
     s.populationCap = 240;
   }),
