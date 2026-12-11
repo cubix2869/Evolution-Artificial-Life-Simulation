@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useStore } from '../store';
 import { Icon } from './icons';
+import { TOOLS, PANELS, OVERLAYS } from './Shell';
+import type React from 'react';
 import { AnalyticsPanel } from './Analytics';
 import { HistoryPanel } from './History';
 import { LaboratoryPanel, ExperimentPanel } from './Laboratory';
@@ -123,8 +125,27 @@ function GenomeEditor({ sp, onDone }: { sp: StoredSpecimen; onDone: () => void }
 
 function Help() {
   const keys: [string, string][] = [['Space', 'Play / pause'], ['+ / −', 'Simulation speed'], ['F', 'Focus & follow selected organism'], ['Esc', 'Clear selection / close panel'], ['R', 'Reset camera'], ['1–8', 'Natural · Energy · Genetic · Physical · Ecological · Neural · Lineage · Trail'], ['Tab', 'Hide / show interface'], ['H', 'Observation mode'], ['WASD / arrows', 'Pan'], ['Wheel / pinch', 'Zoom at cursor'], ['`', 'Diagnostics']];
+  const row = (icon: React.ReactNode, name: string, text: string) => (
+    <div className="guide-row" key={name}><span className="gi">{icon}</span><span><b>{name}</b><span className="dim">{text}</span></span></div>
+  );
+  const after = (tip: string) => tip.split(' · ').slice(1).join(' · ');
   return (
     <div>
+      <div className="label" style={{ marginBottom: 6 }}>The interface</div>
+      <div className="note" style={{ marginBottom: 8 }}>Everything on screen is the live simulation. Nothing is scripted: you can only change conditions and watch what evolves.</div>
+      <div className="guide">
+        <div className="guide-h">Tools (left bar, top): change the world</div>
+        {TOOLS.map((t) => row(Icon[t.icon], t.name, after(t.tip)))}
+        <div className="guide-h">Panels (left bar, below): look closer</div>
+        {PANELS.map((p) => row(Icon[p.icon], p.name, after(p.tip)))}
+        {row(Icon.experiment, 'New experiment', 'start a preset world (GENESIS, FROST, THE LONG WALK…) or your own settings')}
+        <div className="guide-h">Bottom bar: time and views</div>
+        {row(Icon.play, 'Speed', 'pause, slow down or speed up time; the small number shows the speed actually achieved')}
+        {OVERLAYS.map((o) => row(<span className="mono">{o.key}</span>, `${o.label} view`, o.desc.charAt(0).toLowerCase() + o.desc.slice(1)))}
+        <div className="guide-h">Inspector (right, when an organism is selected)</div>
+        {row(Icon.inspect, 'Overview · Anatomy · Brain · Genome', 'its energy budget, body plan, live neural network and inherited genes')}
+      </div>
+      <div className="label" style={{ margin: '16px 0 6px' }}>Keyboard</div>
       <div className="list" style={{ marginBottom: 18 }}>
         {keys.map(([k, v]) => <div className="item" key={k} style={{ gridTemplateColumns: '110px 1fr' }}><span className="mono">{k}</span><span className="dim">{v}</span></div>)}
       </div>

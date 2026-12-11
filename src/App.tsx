@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { client } from './client';
 import { useStore, SPEEDS, Overlay } from './store';
 import { WorldView, view, RegionResult, MeasureResult } from './ui/WorldView';
-import { TopBar, Toolbar, BottomBar, ToolPopover } from './ui/Shell';
+import { TopBar, Toolbar, BottomBar, ToolPopover, OverlayLegend } from './ui/Shell';
 import { Inspector } from './ui/Inspector';
 import { Drawers } from './ui/Drawers';
 import { Intro } from './ui/Intro';
@@ -101,6 +101,7 @@ export function App() {
           <Toolbar />
           <ToolPopover />
           <BottomBar />
+          {!uiHidden && <OverlayLegend />}
           <Inspector />
           <Drawers />
           {region && !uiHidden && <RegionCard r={region} onClose={() => { setRegion(null); if (view.renderer) view.renderer.cursor = null; }} />}
@@ -108,6 +109,7 @@ export function App() {
           {diagnostics && !uiHidden && <Diagnostics />}
           {observation && <div className="observe-cap">Observation mode{obsReason ? <> · <span className="mono">{obsReason}</span></> : null}<span className="muted"> · Esc to exit</span></div>}
           <Onboarding />
+          {!uiHidden && !observation && <WelcomeHint />}
         </>
       )}
       <div className="toasts" role="status" aria-live="polite">{toasts.map((t) => <div key={t.id} className={`toast ${t.kind}`}>{t.text}</div>)}</div>
@@ -177,6 +179,35 @@ function Diagnostics() {
         <span className="k">Lineage records</span><span className="v">{extra?.records ?? '—'}</span>
         <span className="k">History points</span><span className="v">{extra ? `${extra.historyPoints} @${extra.historyInterval}s` : '—'}</span>
         <span className="k">Memory</span><span className="v">{mem}</span>
+      </div>
+    </div>
+  );
+}
+
+/** One-time orientation card after the intro: where things are and what to try first. */
+function WelcomeHint() {
+  const step = useStore((s) => s.onboardingStep);
+  const set = useStore((s) => s.set);
+  const [open, setOpen] = useState(() => !localStorage.getItem('evolution.hinted'));
+  useEffect(() => {
+    if (!open || step) return;
+    const t = setTimeout(() => { setOpen(false); localStorage.setItem('evolution.hinted', '1'); }, 45000);
+    return () => clearTimeout(t);
+  }, [open, step]);
+  if (!open || step) return null;
+  const close = () => { setOpen(false); localStorage.setItem('evolution.hinted', '1'); };
+  return (
+    <div className="welcome" role="note">
+      <div className="t">Getting around</div>
+      <ul>
+        <li><b>Click any organism</b> to see its body, brain and energy. Press F to follow it.</li>
+        <li><b>Left bar:</b> tools that change the world (plants, rocks, heat, events), then panels for charts, family trees and the experiment's rules.</li>
+        <li><b>Bottom bar:</b> speed, and views that recolour the world by energy, species, brain activity and more.</li>
+        <li>Scroll to zoom, drag to pan. Hover over any button for what it does.</li>
+      </ul>
+      <div className="row">
+        <button className="chip" onClick={() => { close(); set({ panel: 'help' }); }}>Full guide</button>
+        <button className="chip on" onClick={close}>Got it</button>
       </div>
     </div>
   );

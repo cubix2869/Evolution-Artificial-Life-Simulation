@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import type React from 'react';
 import { stopBranch } from '../branch';
 import { soundscape } from '../audio';
 import { useStore, SPEEDS, speedLabel, Tool, Overlay, Panel } from '../store';
@@ -28,39 +29,39 @@ export function TopBar() {
       <span className="spacer" />
       {lab && hud.lab ? (
         <>
-          <span className="stat"><span className="k">Trial gen</span><span className="mono">{String(hud.lab.generation).padStart(3, '0')}</span></span>
-          <span className="stat opt"><span className="k">Eval</span><span className="mono">{hud.lab.timeLeft.toFixed(1)}s</span></span>
-          <span className="stat opt"><span className="k">Best</span><span className="mono">{isFinite(hud.lab.bestEver) ? hud.lab.bestEver.toFixed(1) : '—'}</span></span>
+          <span className="stat tip down" data-tip="Generation of the trial: each one tests every individual, then breeds the best"><span className="k">Trial gen</span><span className="mono">{String(hud.lab.generation).padStart(3, '0')}</span></span>
+          <span className="stat opt tip down" data-tip="Time left in this generation's trial"><span className="k">Eval</span><span className="mono">{hud.lab.timeLeft.toFixed(1)}s</span></span>
+          <span className="stat opt tip down" data-tip="Best score so far (the objective is set in Laboratory → Trial)"><span className="k">Best</span><span className="mono">{isFinite(hud.lab.bestEver) ? hud.lab.bestEver.toFixed(1) : '—'}</span></span>
         </>
       ) : (
         <>
           <span className="stat tip down" data-tip="Highest generation among living organisms (mean in grey)"><span className="k">Gen</span><span className="mono">{String(hud.maxGen).padStart(3, '0')}</span><span className="mono muted" style={{ fontSize: 11 }}>{hud.meanGen.toFixed(1)}</span></span>
-          <span className="stat opt tip down" data-tip="Living genetic clusters"><span className="k">Species</span><span className="mono">{hud.species}</span></span>
-          <span className="stat opt tip down" data-tip={`Season · daylight ${(hud.daylight * 100).toFixed(0)}%`}><span className="k">{hud.season}</span><span className="mono muted">{hud.daylight > 0.5 ? 'day' : 'night'}</span></span>
+          <span className="stat opt tip down" data-tip="Living species: clusters of genetically similar organisms"><span className="k">Species</span><span className="mono">{hud.species}</span></span>
+          <span className="stat opt tip down" data-tip={`Season and time of day (daylight ${(hud.daylight * 100).toFixed(0)}%). Plants grow less in winter, and vision is shorter at night.`}><span className="k">{hud.season}</span><span className="mono muted">{hud.daylight > 0.5 ? 'day' : 'night'}</span></span>
         </>
       )}
-      <span className="stat"><span className="mono" style={{ fontSize: 12.5 }}>{fmtTime(hud.time)}</span></span>
+      <span className="stat tip down" data-tip="Simulated time since the experiment began (hours:minutes:seconds)"><span className="mono" style={{ fontSize: 12.5 }}>{fmtTime(hud.time)}</span></span>
       <span className={`live ${paused ? 'paused' : ''} ${lab ? 'lab' : ''}`}><i />{paused ? 'PAUSED' : lab ? 'TRIAL' : 'LIVE'}</span>
     </div>
   );
 }
 
-const TOOLS: { id: Tool; icon: keyof typeof Icon; tip: string }[] = [
-  { id: 'inspect', icon: 'inspect', tip: 'Inspect · select organisms, drag to pan' },
-  { id: 'resource', icon: 'resource', tip: 'Resource brush · paint or remove plant biomass' },
-  { id: 'terrain', icon: 'terrain', tip: 'Terrain brush · place or remove obstacles' },
-  { id: 'temperature', icon: 'temperature', tip: 'Temperature brush · local heating / cooling' },
-  { id: 'organism', icon: 'organism', tip: 'Organism tool · spawn random, cloned or saved organisms' },
-  { id: 'select', icon: 'select', tip: 'Region selection · drag to compare a population' },
-  { id: 'measure', icon: 'measure', tip: 'Measure · drag to measure distance and local density' },
-  { id: 'event', icon: 'event', tip: 'Environmental events' },
+export const TOOLS: { id: Tool; icon: keyof typeof Icon; name: string; tip: string }[] = [
+  { id: 'inspect', icon: 'inspect', name: 'Inspect', tip: 'Inspect · click an organism to see its body, brain and energy; drag to pan' },
+  { id: 'resource', icon: 'resource', name: 'Plant brush', tip: 'Plant brush · drag to add (or remove) plant food' },
+  { id: 'terrain', icon: 'terrain', name: 'Terrain brush', tip: 'Terrain brush · drag to place or erase rocks, or make ground harder to move through' },
+  { id: 'temperature', icon: 'temperature', name: 'Temperature brush', tip: 'Temperature brush · drag to warm or cool an area' },
+  { id: 'organism', icon: 'organism', name: 'Add organisms', tip: 'Add organisms · click to place random, cloned or saved organisms' },
+  { id: 'select', icon: 'select', name: 'Compare region', tip: 'Compare region · drag a box to summarise the organisms inside it' },
+  { id: 'measure', icon: 'measure', name: 'Measure', tip: 'Measure · drag to measure a distance and the food and crowding around a point' },
+  { id: 'event', icon: 'event', name: 'Events', tip: 'Events · trigger a drought, heatwave, bloom, flood and more' },
 ];
 
-const PANELS: { id: Exclude<Panel, null>; icon: keyof typeof Icon; tip: string }[] = [
-  { id: 'analytics', icon: 'analytics', tip: 'Observation · population, physical, environmental and genetic records' },
-  { id: 'history', icon: 'history', tip: 'Evolutionary history · lineage, clusters, morphology' },
-  { id: 'laboratory', icon: 'lab', tip: 'Laboratory · experiment settings, timeline, save & export' },
-  { id: 'specimens', icon: 'specimens', tip: 'Hall of specimens' },
+export const PANELS: { id: Exclude<Panel, null>; icon: keyof typeof Icon; name: string; tip: string }[] = [
+  { id: 'analytics', icon: 'analytics', name: 'Observation', tip: 'Observation · charts of population, bodies, environment, genes and deaths' },
+  { id: 'history', icon: 'history', name: 'Evolutionary history', tip: 'Evolutionary history · family tree, clusters and how bodies changed' },
+  { id: 'laboratory', icon: 'lab', name: 'Laboratory', tip: 'Laboratory · rules of the experiment, timeline, save and export' },
+  { id: 'specimens', icon: 'specimens', name: 'Hall of specimens', tip: 'Hall of specimens · organisms you saved, to study or reintroduce' },
 ];
 
 export function Toolbar() {
@@ -157,16 +158,49 @@ export function ToolPopover() {
   );
 }
 
-const OVERLAYS: { id: Overlay; label: string; key: string }[] = [
-  { id: 'natural', label: 'Natural', key: '1' },
-  { id: 'energy', label: 'Energy', key: '2' },
-  { id: 'genetic', label: 'Genetic', key: '3' },
-  { id: 'physical', label: 'Physical', key: '4' },
-  { id: 'ecological', label: 'Ecological', key: '5' },
-  { id: 'neural', label: 'Neural', key: '6' },
-  { id: 'lineage', label: 'Lineage', key: '7' },
-  { id: 'trail', label: 'Trail', key: '8' },
+export const OVERLAYS: { id: Overlay; label: string; key: string; desc: string }[] = [
+  { id: 'natural', label: 'Natural', key: '1', desc: 'Natural colours: each lineage keeps its own body colour' },
+  { id: 'energy', label: 'Energy', key: '2', desc: 'Colours organisms by stored energy, from starving (red) to full (green)' },
+  { id: 'genetic', label: 'Genetic', key: '3', desc: 'Colours organisms by genetic cluster (species): same colour, close relatives' },
+  { id: 'physical', label: 'Physical', key: '4', desc: 'Shows joint forces and touch: how each body is pushing itself along' },
+  { id: 'ecological', label: 'Ecological', key: '5', desc: 'Maps a field of the world: plants, temperature, toxicity, moisture and more' },
+  { id: 'neural', label: 'Neural', key: '6', desc: 'Lights up each brain: brighter nucleus, more neural activity' },
+  { id: 'lineage', label: 'Lineage', key: '7', desc: 'Highlights the selected organism\'s ancestors and descendants' },
+  { id: 'trail', label: 'Trail', key: '8', desc: 'Draws the recent path of every organism' },
 ];
+
+const ECO_LEGEND: Record<string, { title: string; stops: [string, string][] }> = {
+  plant: { title: 'Plant density', stops: [['rgba(215,165,104,0.8)', 'grazed bare'], ['rgba(200,221,118,0.35)', 'sparse'], ['rgba(200,221,118,0.9)', 'lush']] },
+  temperature: { title: 'Temperature', stops: [['rgb(110,160,205)', 'cold'], ['rgba(255,255,255,0.12)', 'mild'], ['rgb(215,140,104)', 'hot']] },
+  toxicity: { title: 'Toxicity', stops: [['rgba(175,168,96,0.2)', 'clean'], ['rgb(175,168,96)', 'toxic']] },
+  moisture: { title: 'Moisture', stops: [['rgba(80,140,170,0.2)', 'dry'], ['rgb(80,140,170)', 'wet']] },
+  resistance: { title: 'Terrain resistance', stops: [['rgba(200,170,120,0.2)', 'easy going'], ['rgb(200,170,120)', 'hard going']] },
+  scent: { title: 'Signal chemical', stops: [['rgba(170,160,238,0.2)', 'none'], ['rgb(170,160,238)', 'strong']] },
+  carrion: { title: 'Carrion', stops: [['rgba(201,106,114,0.2)', 'none'], ['rgb(201,106,114)', 'plenty']] },
+};
+
+/** Small key above the bottom bar explaining what the active view's colours mean. */
+export function OverlayLegend() {
+  const overlay = useStore((s) => s.overlay);
+  const eco = useStore((s) => s.ecoField);
+  const selectedId = useStore((s) => s.selectedId);
+  if (overlay === 'natural') return null;
+  const info = OVERLAYS.find((o) => o.id === overlay)!;
+  const sw = (c: string, l: string) => <span key={l}><i style={{ background: c }} />{l}</span>;
+  let body: React.ReactNode = null;
+  if (overlay === 'energy') body = <div className="ramp"><i style={{ background: 'linear-gradient(90deg, hsl(355,45%,60%), hsl(35,58%,63%), hsl(72,60%,66%))' }} /><span>starving</span><span>full</span></div>;
+  else if (overlay === 'physical') body = <div className="legend">{sw('rgb(139,184,174)', 'pushing one way')}{sw('rgb(201,106,114)', 'the other way')}{sw('rgb(215,165,104)', 'touching')}</div>;
+  else if (overlay === 'neural') body = <div className="legend">{sw('rgba(170,160,238,0.35)', 'quiet')}{sw('rgb(170,160,238)', 'busy brain')}</div>;
+  else if (overlay === 'ecological') { const e = ECO_LEGEND[eco] ?? ECO_LEGEND.plant; body = <div className="legend">{e.stops.map(([c, l]) => sw(c, l))}</div>; }
+  else if (overlay === 'lineage') body = <div className="note">{selectedId ? 'Others are dimmed.' : 'Select an organism to see its family.'}</div>;
+  return (
+    <div className="overlay-legend" role="note">
+      <div className="t"><b>{info.label} view</b> <span className="muted mono">key {info.key}</span></div>
+      <div className="d">{overlay === 'ecological' ? `Showing ${(ECO_LEGEND[eco] ?? ECO_LEGEND.plant).title.toLowerCase()} (choose the field above).` : info.desc + '.'}</div>
+      {body}
+    </div>
+  );
+}
 
 export function BottomBar() {
   const hud = useStore((s) => s.hud);
@@ -182,7 +216,7 @@ export function BottomBar() {
       <button className="play tip up" data-tip="Play / pause (Space)" onClick={togglePause}>{paused ? Icon.play : Icon.pause}</button>
       <div className="speeds">
         {SPEEDS.map((s) => (
-          <button key={s} className={`sbtn ${speed === s ? 'on' : ''}`} onClick={() => setSpeed(s)} title={s < 0 ? 'Maximum sustainable speed' : undefined}>{speedLabel(s)}</button>
+          <button key={s} className={`sbtn tip up ${speed === s ? 'on' : ''}`} onClick={() => setSpeed(s)} data-tip={s < 0 ? 'As fast as this device can simulate' : `Run at ${speedLabel(s)} real time (+ / − keys)`}>{speedLabel(s)}</button>
         ))}
       </div>
       {hud && !paused && (
@@ -207,7 +241,7 @@ export function BottomBar() {
       <span style={{ flex: 1 }} />
       <div className="overlays">
         {OVERLAYS.map((o) => (
-          <button key={o.id} className={`obtn tip up ${overlay === o.id ? 'on' : ''}`} data-tip={`Key ${o.key}`} onClick={() => set({ overlay: o.id })}>{o.label}</button>
+          <button key={o.id} className={`obtn tip up ${overlay === o.id ? 'on' : ''}`} data-tip={`${o.desc} (key ${o.key})`} onClick={() => set({ overlay: o.id })}>{o.label}</button>
         ))}
       </div>
       {overlay === 'ecological' && (
