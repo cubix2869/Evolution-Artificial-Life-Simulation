@@ -18,7 +18,9 @@ const totalEnergy = (sim: Simulation) => sim.organisms.reduce((a, o) => a + o.en
 
 describe('metabolism', () => {
   it('organisms lose energy through living and moving', () => {
-    const sim = new Simulation(world('m1', { food: false }));
+    // no plants and no predation: the only possible gain would be a free-energy bug
+    const st = world('m1', { food: false }); st.predation = false;
+    const sim = new Simulation(st);
     for (const o of sim.organisms) o.energy = o.Emax * 0.9;
     const before = new Map(sim.organisms.map((o) => [o.id, o.energy]));
     run(sim, 5);

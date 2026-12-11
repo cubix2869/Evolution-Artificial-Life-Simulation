@@ -1,7 +1,7 @@
 import { Rng } from './rng';
 import { clamp, wrapAngle } from './math';
 import {
-  BIO_RANGES, BioGenes, Genome, IdSource, LIMITS, MutationRecord, SegmentGene,
+  BIO_RANGES, BioGenes, BrainGene, jointInLabel, jointOutLabel, Genome, IdSource, LIMITS, MutationRecord, SegmentGene,
   addHiddenNeuron, cloneGenome, removeHiddenNeuron, removeSegmentAt, syncBrain, validateGenome,
 } from './genome';
 
@@ -51,6 +51,7 @@ export function mutateGenome(parent: Genome, rng: Rng, ids: IdSource, ms: Mutati
 
 export function applyMutations(g: Genome, rng: Rng, ids: IdSource, ms: MutationSettings): void {
   const rec: MutationRecord[] = g.mutations;
+  let homologs: Homolog[] | null = null;
   const rate = ms.rate;
   const k = ms.intensity;
   const pSeg = 0.05 * rate;
@@ -117,6 +118,9 @@ export function applyMutations(g: Genome, rng: Rng, ids: IdSource, ms: MutationS
     if (rng.chance(ps * 0.3) && g.segments.length > LIMITS.minSegments) {
       removeTerminalSegment(g, rng, rec);
     }
+    if (rng.chance(ps * 0.15) && g.segments.length < LIMITS.maxSegments) {
+      homologs = duplicateLimb(g, rng, ids, rec);
+    }
     if (rng.chance(ps * 0.2)) {
       // break or create symmetry
       const cands = g.segments.filter((s) => s.mirrorOf !== -1);
@@ -143,7 +147,64 @@ export function applyMutations(g: Genome, rng: Rng, ids: IdSource, ms: MutationS
 
   syncMirrors(g);
   syncBrain(g.brain, g.segments, rng);
+  if (homologs) copyHomologousControl(g.brain, homologs);
   validateGenome(g, rng, ids);
+}
+
+interface Homolog { from: number; to: number; sign: number }
+
+/**
+ * Limb duplication: copy a limb (a segment and everything attached to it) onto
+ * the same parent, either as a mirror-image partner or as a serial repeat at a
+ * different attachment point. The copy gets new innovation ids, and its motor
+ * and joint-sense wiring is copied from the original, so it starts out moving
+ * like the limb it came from (mirrored for a mirror copy).
+ */
+function duplicateLimb(g: Genome, rng: Rng, ids: IdSource, rec: MutationRecord[]): Homolog[] | null {
+  const segs = g.segments;
+  const cands: { root: number; sub: number[] }[] = [];
+  for (let r = 1; r < segs.length; r++) {
+    const inSub = new Set([r]);
+    const sub = [r];
+    for (let i = r + 1; i < segs.length; i++) if (inSub.has(segs[i].parent)) { inSub.add(i); sub.push(i); }
+    if (segs.length + sub.length <= LIMITS.maxSegments) cands.push({ root: r, sub });
+  }
+  if (!cands.length) return null;
+  const { root, sub } = rng.pick(cands);
+  const orig = segs[root];
+  const mirror = orig.mirrorOf === -1 && !segs.some((x) => x.mirrorOf === orig.id) && rng.chance(0.5);
+  const newIdx = new Map<number, number>();
+  const out: Homolog[] = [];
+  for (const i of sub) {
+    const s = segs[i];
+    const c: SegmentGene = { ...s, id: ids.nextInnovation(), mirrorOf: -1, parent: i === root ? s.parent : newIdx.get(s.parent)! };
+    if (i === root) {
+      if (mirror) { c.mirrorOf = s.id; c.restAngle = wrapAngle(-s.restAngle); }
+      else c.attach = clamp(s.attach + rng.pick([-1, 1]) * rng.range(0.4, 0.9), -1, 1);
+    } else if (mirror) c.restAngle = wrapAngle(-s.restAngle);
+    newIdx.set(i, segs.length);
+    segs.push(c);
+    out.push({ from: s.id, to: c.id, sign: mirror ? -1 : 1 });
+  }
+  rec.push({ gene: `seg${segs[newIdx.get(root)!].id}`, delta: sub.length, kind: 'major', note: mirror ? `limb duplicated as a mirror pair (${sub.length} segment${sub.length > 1 ? 's' : ''})` : `limb duplicated in series (${sub.length} segment${sub.length > 1 ? 's' : ''})` });
+  return out;
+}
+
+function copyHomologousControl(b: BrainGene, hs: Homolog[]) {
+  const H = b.hiddenIds.length, NI = b.inLabels.length;
+  const oi = new Map(b.outLabels.map((l, i) => [l, i]));
+  const ii = new Map(b.inLabels.map((l, i) => [l, i]));
+  for (const h of hs) {
+    const of = oi.get(jointOutLabel(h.from)), ot = oi.get(jointOutLabel(h.to));
+    if (of !== undefined && ot !== undefined) {
+      for (let k = 0; k < H; k++) b.wOut[ot * H + k] = b.wOut[of * H + k] * h.sign;
+      b.bO[ot] = b.bO[of] * h.sign;
+    }
+    const inf = ii.get(jointInLabel(h.from)), int = ii.get(jointInLabel(h.to));
+    if (inf !== undefined && int !== undefined) {
+      for (let k = 0; k < H; k++) { b.wIn[k * NI + int] = b.wIn[k * NI + inf] * h.sign; b.mIn[k * NI + int] = b.mIn[k * NI + inf]; }
+    }
+  }
 }
 
 function relDelta(old: number, nv: number): number {

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { Rng } from '../src/sim/rng';
 import { ARCHITECTURES, randomGenome, SimpleIdSource, validateGenome, cloneGenome, serializeGenome, LIMITS, BIO_RANGES, requiredLabels, genomeMass } from '../src/sim/genome';
-import { mutateGenome, crossover, geneticDistance } from '../src/sim/mutation';
+import { mutateGenome, crossover, geneticDistance, DEFAULT_MUTATION } from '../src/sim/mutation';
 
 const ids = () => new SimpleIdSource();
 
@@ -126,5 +126,34 @@ describe('founders', () => {
       means.push(sum / 60);
     }
     expect(Math.max(...means) / Math.min(...means)).toBeLessThan(1.15);
+  });
+});
+
+describe('limb duplication', () => {
+  it('copies a limb with new ids and homologous motor wiring, and stays valid', () => {
+    const rng = new Rng('dup'); const ids = new SimpleIdSource();
+    let found = 0;
+    for (let trial = 0; trial < 4000 && found < 5; trial++) {
+      const parent = randomGenome(ARCHITECTURES[trial % 4], rng, ids);
+      const child = mutateGenome(parent, rng, ids, { ...DEFAULT_MUTATION, rate: 3 });
+      const dup = child.mutations.find((m) => m.note?.startsWith('limb duplicated'));
+      if (!dup) continue;
+      found++;
+      expect(child.segments.length).toBeGreaterThan(parent.segments.length - 1);
+      expect(child.segments.length).toBeLessThanOrEqual(LIMITS.maxSegments);
+      expect(new Set(child.segments.map((s) => s.id)).size).toBe(child.segments.length);
+      const v = cloneGenome(child); validateGenome(v, rng, ids);
+      expect(v.segments.length).toBe(child.segments.length);
+      expect(child.brain.outLabels).toEqual(requiredLabels(child.segments).outLabels);
+      // the copy's motor row equals the original's (negated for a mirror copy)
+      const b = child.brain, H = b.hiddenIds.length;
+      const row = (i: number) => b.wOut.slice(i * H, i * H + H);
+      const ci = b.outLabels.indexOf('m' + dup.gene.slice(3));
+      expect(ci).toBeGreaterThanOrEqual(0);
+      const sign = dup.note!.includes('mirror') ? -1 : 1;
+      const match = b.outLabels.some((_, j) => j !== ci && row(j).every((w, k) => w * sign === row(ci)[k]));
+      expect(match).toBe(true);
+    }
+    expect(found).toBeGreaterThan(0);
   });
 });
