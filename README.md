@@ -44,7 +44,7 @@ Every push to `main` then redeploys automatically. The output is a fully static 
 - **Begin experiment** starts the GENESIS preset. **Open laboratory** starts THE LONG WALK, a controlled locomotion experiment with an explicit fitness function.
 - Click an organism to open the inspector, which has Overview, Anatomy, Brain (live neural activity) and Genome tabs.
 - The left toolbar holds the brushes (resources, terrain, temperature), the organism tool, region selection, measurement and environmental events. Below them are the panels: Observation (charts), Evolutionary history, Laboratory and the Hall of specimens.
-- **Laboratory → Conditions** has the experimental switches: mutation rate and intensity, structural mutations, sexual reproduction, Hebbian plasticity, developmental growth (offspring born small and growing up), predation, plant supply, seasons and the computational limits. **Laboratory → Timeline** lists significant moments you can revisit; they are kept across page reloads.
+- **Laboratory → Conditions** has the experimental switches: mutation rate and intensity, structural mutations, sexual reproduction, Hebbian plasticity, developmental growth (offspring born small, with limb buds that grow out as they develop), predation, plant supply, seasons and the computational limits. **Laboratory → Timeline** lists significant moments you can revisit; they are kept across page reloads.
 - The bottom bar holds play/pause, speed, achieved speed, population, mean energy and the eight overlays.
 
 Keyboard shortcuts: `Space` play/pause · `+`/`-` speed · `F` focus selection · `Esc` clear selection or close a panel · `R` reset camera · `1`–`8` overlays · `Tab` hide or show the interface · `H` observation mode · `` ` `` diagnostics.
@@ -55,7 +55,8 @@ Keyboard shortcuts: `Space` play/pause · `+`/`-` speed · `F` focus selection �
 src/
   sim/          simulation, runs inside a Web Worker (no DOM)
     engine.ts     Simulation: stepping, contacts, biology, labs, save/load
-    body.ts       articulated capsule physics, PD joint motors, anisotropic drag
+    body.ts       articulated capsule physics, PD joint motors, anisotropic drag, development
+    patch.ts      compact parent-to-child genome differences for saves
     brain.ts      bounded recurrent tanh network with optional Hebbian plasticity
     organism.ts   sensing, thinking, metabolism
     genome.ts     genes, architectures, validation, serialization
