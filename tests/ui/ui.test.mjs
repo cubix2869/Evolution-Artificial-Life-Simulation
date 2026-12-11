@@ -217,6 +217,31 @@ test('a Laboratory experiment runs trial generations and switches to chemotaxis 
   await page.keyboard.press('Escape');
 });
 
+test('a saved experiment loads back from the stored list after switching experiments', async () => {
+  await page.locator('.topbar .live').waitFor();
+  await tip('Laboratory').click();
+  await page.getByRole('button', { name: 'Save & export', exact: true }).click();
+  await page.getByPlaceholder('Save name').fill('ui save test');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await page.locator('.toast', { hasText: 'Experiment saved' }).waitFor({ timeout: 15000 });
+  const savedGen = Number(await page.locator('.topbar .stat', { hasText: 'Trial gen' }).locator('.mono').innerText());
+  assert.ok(savedGen >= 1);
+  await page.keyboard.press('Escape');
+  // switch to an ecosystem, then load the laboratory save back
+  await tip('New experiment').click();
+  await page.getByText('GENESIS', { exact: true }).first().click();
+  await page.getByRole('button', { name: 'Begin experiment', exact: true }).click();
+  await page.locator('.topbar .live', { hasText: 'LIVE' }).waitFor({ timeout: 15000 });
+  await tip('Laboratory').click();
+  await page.getByRole('button', { name: 'Save & export', exact: true }).click();
+  await page.locator('.item', { hasText: 'ui save test' }).getByRole('button', { name: 'Load', exact: true }).click();
+  await page.locator('.toast', { hasText: 'Loaded ui save test' }).waitFor({ timeout: 15000 });
+  await page.locator('.topbar .live', { hasText: 'TRIAL' }).waitFor({ timeout: 15000 });
+  const gen = Number(await page.locator('.topbar .stat', { hasText: 'Trial gen' }).locator('.mono').innerText());
+  assert.ok(gen >= savedGen);
+  await page.keyboard.press('Escape');
+});
+
 test('no uncaught page errors occurred', () => {
   assert.deepEqual(errors, []);
 });
