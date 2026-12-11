@@ -41,6 +41,8 @@ const GROUPS: Record<string, { keys: SeriesKey[]; colors: string[] }[]> = {
     { keys: ['mutations'], colors: ['#8D969F'] },
     { keys: ['avgSensor'], colors: ['#E4E8ED'] },
     { keys: ['avgDiet'], colors: ['#C96A72'] },
+    { keys: ['avgTempOpt'], colors: ['#D7A568'] },
+    { keys: ['avgTempTol'], colors: ['#D7A568'] },
   ],
   Mortality: [
     { keys: ['dStarvation', 'dStress', 'dToxicity', 'dPredation', 'dAge'], colors: ['#8D969F', '#D7A568', '#B8B070', '#C96A72', '#535D68'] },

@@ -275,7 +275,7 @@ function Traits() {
     return () => clearInterval(t);
   }, []);
   if (!h) return null;
-  const keys: [SeriesKey, string][] = [['avgMass', '#E4E8ED'], ['avgSegments', '#8D969F'], ['avgSpeed', '#8BB8AE'], ['efficiency', '#D7A568'], ['avgHidden', '#AAA0EE'], ['avgConnections', '#AAA0EE'], ['avgSensor', '#E4E8ED'], ['avgDiet', '#C96A72']];
+  const keys: [SeriesKey, string][] = [['avgMass', '#E4E8ED'], ['avgSegments', '#8D969F'], ['avgSpeed', '#8BB8AE'], ['efficiency', '#D7A568'], ['avgHidden', '#AAA0EE'], ['avgConnections', '#AAA0EE'], ['avgSensor', '#E4E8ED'], ['avgDiet', '#C96A72'], ['avgTempOpt', '#D7A568'], ['avgTempTol', '#D7A568']];
   return (
     <div className="grid2">
       {keys.map(([k, c]) => (

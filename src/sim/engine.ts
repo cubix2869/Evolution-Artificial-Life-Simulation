@@ -853,7 +853,7 @@ export class Simulation {
   private sampleStats() {
     const orgs = this.organisms;
     const n = orgs.length;
-    let e = 0, age = 0, mass = 0, segs = 0, hid = 0, conn = 0, spd = 0, eff = 0, stress = 0, sensor = 0, diet = 0, maxGen = 0, birth = 0;
+    let e = 0, age = 0, mass = 0, segs = 0, hid = 0, conn = 0, spd = 0, eff = 0, stress = 0, sensor = 0, diet = 0, maxGen = 0, birth = 0, tOpt = 0, tTol = 0;
     const dev = !!this.settings.development;
     const sp: Record<number, number> = {};
     const plans: Record<string, number> = { vermiform: 0, radial: 0, bilateral: 0, asymmetric: 0 };
@@ -863,6 +863,7 @@ export class Simulation {
       hid += o.genome.brain.hiddenIds.length; conn += o.brain.activeConnections; spd += o.speed; eff += o.effort;
       stress += o.stress; sensor += o.genome.bio.sensorRange; diet += o.genome.bio.diet;
       birth += dev ? birthSizeOf(o.genome) : 1;
+      tOpt += o.genome.bio.tempOpt; tTol += o.genome.bio.tempTol;
       if (o.genome.generation > maxGen) maxGen = o.genome.generation;
       sp[o.speciesId] = (sp[o.speciesId] ?? 0) + 1;
       this.secDistance += 0;
@@ -881,7 +882,7 @@ export class Simulation {
       dStarvation: this.secCause.starvation, dStress: this.secCause.stress, dToxicity: this.secCause.toxicity,
       dPredation: this.secCause.predation, dAge: this.secCause.age,
       planVermiform: plans.vermiform, planRadial: plans.radial, planBilateral: plans.bilateral, planAsymmetric: plans.asymmetric,
-      avgBirthSize: n ? birth / n : 0,
+      avgBirthSize: n ? birth / n : 0, avgTempOpt: d(tOpt), avgTempTol: d(tTol),
     };
     this.history.push(this.time, vals, sp);
     this.secBirths = 0; this.secDeaths = 0; this.secMutations = 0; this.secMoveEnergy = 0; this.secDistance = 0;
