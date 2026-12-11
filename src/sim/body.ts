@@ -221,8 +221,9 @@ export class Body {
     // 2. Anisotropic medium resistance (implicit)
     if (!this.noDrag) {
       const res = this.resistance;
+      const cs = this.cs, sn = this.sn; // angles are unchanged since the cache was filled
       for (let i = 0; i < n; i++) {
-        const c = Math.cos(a[i]), s = Math.sin(a[i]);
+        const c = cs[i], s = sn[i];
         const vt = vx[i] * c + vy[i] * s;
         const vn = -vx[i] * s + vy[i] * c;
         const cn = PHYS.drag * res * (this.len[i] + 2 * this.rad[i]);
@@ -242,10 +243,10 @@ export class Body {
     const { jrAx: rAx, jrAy: rAy, jrBx: rBx, jrBy: rBy, jK11, jK12, jK22, jInv } = this;
     for (let i = 1; i < n; i++) {
       const p = this.parent[i];
-      rAx[i] = Math.cos(a[p]) * this.pAnchor[i];
-      rAy[i] = Math.sin(a[p]) * this.pAnchor[i];
-      rBx[i] = -Math.cos(a[i]) * this.len[i] * 0.5;
-      rBy[i] = -Math.sin(a[i]) * this.len[i] * 0.5;
+      rAx[i] = this.cs[p] * this.pAnchor[i];
+      rAy[i] = this.sn[p] * this.pAnchor[i];
+      rBx[i] = -this.cs[i] * this.len[i] * 0.5;
+      rBy[i] = -this.sn[i] * this.len[i] * 0.5;
       const mA = invM[p], mB = invM[i], iA = invI[p], iB = invI[i];
       const rax = rAx[i], ray = rAy[i], rbx = rBx[i], rby = rBy[i];
       const k11 = mA + mB + iA * ray * ray + iB * rby * rby;

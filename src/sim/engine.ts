@@ -300,6 +300,7 @@ export class Simulation {
       const e = o.physics(dt, w);
       this.moveAcc.set(o.id, (this.moveAcc.get(o.id) ?? 0) + e);
     }
+    this.updateBounds();
     this.resolveContacts(dt);
     this.resolveStatic();
     // contact pushes move segments individually; re-close the joints of bodies
@@ -353,20 +354,35 @@ export class Simulation {
 
   private ssOut = { s: 0, t: 0, d2: 0 };
 
+  /** Per-step bounds: head-anchored extent, and a tight circle around the segment centroid. */
+  private maxExt = 0;
+  private updateBounds() {
+    let maxExt = 0;
+    for (const o of this.organisms) {
+      o.ext = o.body.extent(); if (o.ext > maxExt) maxExt = o.ext;
+      // tighter bounding circle around the segment centroid, for the pair filter
+      const b = o.body; let cx = 0, cy = 0;
+      for (let i = 0; i < b.n; i++) { cx += b.x[i]; cy += b.y[i]; }
+      cx /= b.n; cy /= b.n;
+      let cr = 0;
+      for (let i = 0; i < b.n; i++) { const r = Math.hypot(b.x[i] - cx, b.y[i] - cy) + b.len[i] * 0.5 + b.rad[i]; if (r > cr) cr = r; }
+      o.bcx = cx; o.bcy = cy; o.bcr = cr + 1; // +1: positions shift slightly while contacts resolve
+    }
+    this.maxExt = maxExt;
+  }
+
   private resolveContacts(dt: number) {
     if (this.isLab) return; // lab individuals are evaluated independently
     const buf: Organism[] = [];
     const predation = this.settings.predation;
-    // body extents change little within a step: compute each once
-    let maxExt = 0;
-    for (const o of this.organisms) { o.ext = o.body.extent(); if (o.ext > maxExt) maxExt = o.ext; }
+    const maxExt = this.maxExt;
     for (const a of this.organisms) {
       const ea = a.ext;
       this.hash.query(a.x, a.y, ea + maxExt, buf);
       for (const b of buf) {
         if (b.id <= a.id) continue;
-        const eb = b.ext;
-        if (Math.hypot(a.x - b.x, a.y - b.y) > ea + eb) continue;
+        const dx = a.bcx - b.bcx, dy = a.bcy - b.bcy, rr = a.bcr + b.bcr;
+        if (dx * dx + dy * dy > rr * rr) continue;
         this.collidePair(a, b, dt, predation);
       }
     }
@@ -375,8 +391,12 @@ export class Simulation {
   private collidePair(A: Organism, B: Organism, dt: number, predation: boolean) {
     const a = A.body, b = B.body;
     const o = this.ssOut;
+    const bcx = B.bcx, bcy = B.bcy, bcr = B.bcr;
     for (let i = 0; i < a.n; i++) {
       const hlA = a.len[i] * 0.5;
+      // segment i cannot reach any part of B
+      const ex = a.x[i] - bcx, ey = a.y[i] - bcy, er = hlA + a.rad[i] + bcr;
+      if (ex * ex + ey * ey > er * er) continue;
       const cAi = a.cs[i], sAi = a.sn[i];
       const p1x = a.x[i] - cAi * hlA, p1y = a.y[i] - sAi * hlA, q1x = a.x[i] + cAi * hlA, q1y = a.y[i] + sAi * hlA;
       for (let j = 0; j < b.n; j++) {
@@ -466,8 +486,8 @@ export class Simulation {
     for (const o of this.organisms) {
       const b = o.body;
       // whole-organism early out: far from the world edge and no rock nearby
-      const ext = o.ext || b.extent();
-      const ox = b.x[0], oy = b.y[0];
+      const ext = o.bcr;
+      const ox = o.bcx, oy = o.bcy;
       if (ox > ext + margin && ox < W - ext - margin && oy > ext + margin && oy < H - ext - margin) {
         let any = false;
         const gx0 = Math.max(0, Math.floor((ox - ext) / CELL)), gx1 = Math.min(w.GW - 1, Math.floor((ox + ext) / CELL));

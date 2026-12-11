@@ -96,6 +96,8 @@ export class Organism {
   formKey = '';
   /** Developmental scale: 1 = adult. Below 1 only when developmental growth is enabled. */
   growth = 1;
+  /** Bounding circle around the segment centroid (contact broad phase; rebuilt every step). */
+  bcx = 0; bcy = 0; bcr = 0;
   private prevX: number;
   private prevY: number;
   private jointIn: number[] = [];

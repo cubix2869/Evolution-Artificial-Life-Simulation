@@ -153,7 +153,7 @@ describe('storage bounds', () => {
 describe('save completeness', () => {
   // Any per-organism state that influences the next step must survive a save.
   // Per-step scratch buffers (recomputed before use) are exempt.
-  const SCRATCH = new Set(['jrAx', 'jrAy', 'jrBx', 'jrBy', 'jK11', 'jK12', 'jK22', 'jInv', 'ext']);
+  const SCRATCH = new Set(['jrAx', 'jrAy', 'jrBx', 'jrBy', 'jK11', 'jK12', 'jK22', 'jInv', 'ext', 'bcx', 'bcy', 'bcr']);
   const fields = (o: any) => [[o, 'org'], [o.body, 'body'], [o.brain, 'brain']] as [any, string][];
   for (const seed of ['complete-a', 'complete-b', 'complete-c']) {
     it(`restores every numeric organism field (${seed})`, () => {
