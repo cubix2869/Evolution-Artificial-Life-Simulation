@@ -156,6 +156,22 @@ test('significant moments are captured and can be revisited', async () => {
   await tip('Laboratory').click();
   await page.getByText('Timeline', { exact: true }).click();
   await page.getByText('Moments you can revisit').waitFor({ timeout: 40000 });
+  // moments are also kept in IndexedDB so they survive a page reload
+  let stored = 0;
+  for (let i = 0; i < 20 && stored === 0; i++) {
+    stored = await page.evaluate(() => new Promise((res) => {
+      const r = indexedDB.open('evolution');
+      r.onsuccess = () => {
+        const db = r.result;
+        if (!db.objectStoreNames.contains('moments')) return res(0);
+        const q = db.transaction('moments').objectStore('moments').count();
+        q.onsuccess = () => res(q.result); q.onerror = () => res(0);
+      };
+      r.onerror = () => res(0);
+    }));
+    if (!stored) await page.waitForTimeout(250);
+  }
+  assert.ok(stored > 0, 'a moment was stored in IndexedDB');
   await page.locator('.card', { hasText: 'Moments you can revisit' }).getByRole('button', { name: 'Revisit', exact: true }).first().click();
   const toast = page.locator('.toast', { hasText: 'Revisiting' });
   await toast.waitFor({ timeout: 8000 });

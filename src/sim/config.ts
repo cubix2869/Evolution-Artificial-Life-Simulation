@@ -34,6 +34,8 @@ export interface SimSettings {
   plasticity: boolean;
   /** Developmental growth: offspring are born small and grow to adult size (off by default). */
   development?: boolean;
+  /** Identifies one experiment run across saves, forks and reloads (set when the run starts). */
+  runId?: string;
   speciesThreshold: number;
   lab: LabSettings;
   scheduledEvents: { time: number; type: EventType }[];

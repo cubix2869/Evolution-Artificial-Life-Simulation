@@ -3,6 +3,7 @@ import { Simulation } from './engine';
 import { Command, FieldsMsg, TerrainMsg, WorkerMsg } from './protocol';
 import { KMAX } from './world';
 import { serializeGenome } from './genome';
+import { deleteMoment, listMoments, putMoment } from '../persistence/db';
 
 /**
  * Simulation worker: owns the Simulation and runs fixed 1/60 s steps at the
@@ -92,7 +93,10 @@ function sendDetail(force = false) {
  * in memory for this session so the user can revisit them. Replay restores the
  * exact saved state; it never runs physics backwards.
  */
-interface Moment { id: number; t: number; label: string; kind: string; seed: string; gz: Blob | string }
+interface Moment { id: number; t: number; label: string; kind: string; run: string; gz: Blob | string }
+const momentKey = (m: { run: string; t: number }) => m.run + '@' + m.t.toFixed(3);
+const runOf = (s: Simulation) => s.settings.runId ?? s.settings.seed;
+const persistOK = typeof indexedDB !== 'undefined';
 let moments: Moment[] = [];
 let momentId = 1;
 let timelineSeen = 0;
@@ -108,10 +112,25 @@ async function unpack(b: Blob | string): Promise<string> {
   return typeof b === 'string' ? b : new Response(b.stream().pipeThrough(new DecompressionStream('gzip'))).text();
 }
 
-function resetMoments(keepSeed?: string, upTo?: number) {
-  moments = keepSeed ? moments.filter((m) => m.seed === keepSeed && m.t <= (upTo ?? Infinity) + 1e-6) : [];
+function resetMoments(keepRun?: string, upTo?: number) {
+  moments = keepRun ? moments.filter((m) => m.run === keepRun && m.t <= (upTo ?? Infinity) + 1e-6) : [];
   timelineSeen = sim ? sim.timeline.length : 0;
   lastMomentT = moments.length ? moments[moments.length - 1].t : -Infinity;
+  // after a page reload the in-memory list is empty: restore this run's moments from IndexedDB
+  if (keepRun && persistOK) {
+    const s = sim;
+    listMoments(keepRun).then((stored) => {
+      if (sim !== s) return;
+      const have = new Set(moments.map(momentKey));
+      for (const st of stored) {
+        if (st.t > (upTo ?? Infinity) + 1e-6 || have.has(st.key)) continue;
+        moments.push({ id: momentId++, t: st.t, label: st.label, kind: st.kind, run: st.run, gz: st.gz });
+      }
+      moments.sort((a, b) => a.t - b.t);
+      while (moments.length > MAX_MOMENTS) moments.splice(1, 1);
+      if (moments.length) lastMomentT = Math.max(lastMomentT, moments[moments.length - 1].t);
+    }, () => {});
+  }
 }
 
 function checkMoments() {
@@ -126,12 +145,18 @@ function checkMoments() {
   timelineSeen = tl.length;
   if (!pick || sim.time - lastMomentT < MOMENT_GAP) return;
   lastMomentT = sim.time;
-  const m: Moment = { id: momentId++, t: sim.time, label: pick.label, kind: pick.kind, seed: sim.settings.seed, gz: '' };
+  const m: Moment = { id: momentId++, t: sim.time, label: pick.label, kind: pick.kind, run: runOf(sim), gz: '' };
   const text = JSON.stringify(sim.serialize());
-  pack(text).then((gz) => { m.gz = gz; });
+  pack(text).then((gz) => {
+    m.gz = gz;
+    if (persistOK && moments.includes(m)) putMoment({ key: momentKey(m), run: m.run, t: m.t, label: m.label, kind: m.kind, savedAt: Date.now(), gz }).catch(() => {});
+  });
   moments.push(m);
   // keep the first moment and the most recent ones
-  if (moments.length > MAX_MOMENTS) moments.splice(1, 1);
+  if (moments.length > MAX_MOMENTS) {
+    const [gone] = moments.splice(1, 1);
+    if (persistOK) deleteMoment(momentKey(gone)).catch(() => {});
+  }
 }
 
 function loop() {
@@ -179,6 +204,7 @@ ctx.onmessage = (ev: MessageEvent<Command>) => {
     switch (c.type) {
       case 'init':
         sim = new Simulation(c.settings);
+        sim.settings.runId = sim.settings.seed + '-' + Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36);
         resetMoments();
         selected = 0; sentGenomeFor = 0; terrainVersion = -1;
         post({ type: 'ready', settings: sim.settings });
@@ -187,7 +213,7 @@ ctx.onmessage = (ev: MessageEvent<Command>) => {
       case 'load':
         sim = Simulation.deserialize(c.state);
         // revisiting a moment (or loading an earlier save of the same run) keeps the moments before it
-        resetMoments(sim.settings.seed, sim.time);
+        resetMoments(runOf(sim), sim.time);
         selected = 0; sentGenomeFor = 0; terrainVersion = -1;
         post({ type: 'ready', settings: sim.settings });
         sendTerrain(); sendFields(); sendFrame();

@@ -6,17 +6,21 @@
 const DB = 'evolution';
 const STORE = 'saves';
 const SPECIMENS = 'specimens';
+const MOMENTS = 'moments';
+/** Moments kept in IndexedDB across all runs (oldest evicted first). */
+export const MAX_STORED_MOMENTS = 30;
 export const MAX_SAVES = 12;
 
 export interface SaveMeta { id: string; name: string; preset: string; seed: string; savedAt: number; simTime: number; population: number; auto: boolean; bytes: number; version: number }
 
 function open(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB, 2);
+    const req = indexedDB.open(DB, 3);
     req.onupgradeneeded = () => {
       const db = req.result;
       if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE, { keyPath: 'meta.id' });
       if (!db.objectStoreNames.contains(SPECIMENS)) db.createObjectStore(SPECIMENS, { keyPath: 'id' });
+      if (!db.objectStoreNames.contains(MOMENTS)) db.createObjectStore(MOMENTS, { keyPath: 'key' });
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
@@ -106,6 +110,27 @@ export async function putSpecimen(sp: StoredSpecimen) {
 }
 export async function deleteSpecimen(id: string) {
   await tx(SPECIMENS, 'readwrite', (s) => s.delete(id));
+}
+
+/** A revisitable snapshot of a run (state stored gzip-compressed where supported). */
+export interface StoredMoment { key: string; run: string; t: number; label: string; kind: string; savedAt: number; gz: Blob | string }
+
+export async function putMoment(m: StoredMoment) {
+  await tx(MOMENTS, 'readwrite', (s) => s.put(m));
+  const all = await tx<StoredMoment[]>(MOMENTS, 'readonly', (s) => s.getAll());
+  if (all.length > MAX_STORED_MOMENTS) {
+    const old = all.sort((a, b) => a.savedAt - b.savedAt).slice(0, all.length - MAX_STORED_MOMENTS);
+    for (const o of old) await tx(MOMENTS, 'readwrite', (s) => s.delete(o.key));
+  }
+}
+
+export async function listMoments(run: string): Promise<StoredMoment[]> {
+  const all = await tx<StoredMoment[]>(MOMENTS, 'readonly', (s) => s.getAll());
+  return all.filter((m) => m.run === run).sort((a, b) => a.t - b.t);
+}
+
+export async function deleteMoment(key: string) {
+  await tx(MOMENTS, 'readwrite', (s) => s.delete(key));
 }
 
 export function downloadText(name: string, text: string, mime = 'application/json') {
