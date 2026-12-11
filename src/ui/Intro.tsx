@@ -90,6 +90,14 @@ export function Intro() {
     if (msg) useStore.getState().toast(msg);
   };
 
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' || (e.key === 'Enter' && !(e.target instanceof HTMLButtonElement))) { e.preventDefault(); enter(true); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+
   const onSkip = (v: boolean) => { setSkipNext(v); localStorage.setItem('evolution.skipIntro', v ? '1' : '0'); };
 
   if (localStorage.getItem('evolution.skipIntro') === '1') return <div className="intro-veil" style={{ opacity: 1 }} />;
@@ -97,6 +105,7 @@ export function Intro() {
   return (
     <>
       <div className="intro-veil" style={{ opacity: stage === 0 ? 0.82 : 0 }} />
+      <div className="intro-backdrop" style={{ opacity: stage >= 2 ? 1 : 0 }} />
       <div className="intro">
         <div className="intro-title" style={{ opacity: stage >= 2 ? 1 : 0, transform: stage >= 2 ? 'none' : 'translateY(6px)' }}>
           <h1>EVOLUTION</h1>
@@ -117,7 +126,7 @@ export function Intro() {
           )}
         </div>
       </div>
-      <button className="intro-skip" onClick={() => enter(true)}>Skip ›</button>
+      <button className="intro-skip" onClick={() => enter(true)}>Skip <span className="kbd">Esc</span></button>
     </>
   );
 }

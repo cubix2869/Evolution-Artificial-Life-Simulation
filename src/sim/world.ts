@@ -232,8 +232,8 @@ export class World {
         if (!flat && s.rockDensity > 0) {
           const rv = Math.abs(nR.fbm(x * sc * 3, y * sc * 3, 3));
           const ridge = 1 - rv * 2.6;
-          if (ridge > 1 - 0.13 * s.rockDensity && e > s.waterLevel + 0.05) rock = 1;
-          if (nR.noise(x * 0.05, y * 0.05) > 0.92 - 0.06 * s.rockDensity && rng.next() < 0.4) rock = 1;
+          if (ridge > 1 - 0.045 * s.rockDensity && e > s.waterLevel + 0.08 && nR.noise(x * 0.004, y * 0.004) > -0.1) rock = 1;
+          if (nR.noise(x * 0.05, y * 0.05) > 0.95 - 0.02 * s.rockDensity && rng.next() < 0.25) rock = 1;
         }
         if (s.style === 'archipelago') {
           let best = 0;

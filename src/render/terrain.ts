@@ -86,7 +86,7 @@ export class TerrainLayers {
         let r = 13, g = 16, b = 18;
         const lum = flat ? 0 : (e + 0.3) * 7;
         r += lum; g += lum; b += lum;
-        r += (1 - m) * 6 + Math.max(0, temp) * 4; g += m * 5 + f * 5; b += m * 3 + Math.max(0, -temp) * 6;
+        r += (1 - m) * 6 + Math.max(0, temp) * 4; g += m * 3 + f * 3; b += m * 3 + Math.max(0, -temp) * 6;
         r += (res - 1) * 3; g += (res - 1) * 4;
         const tex = fine * 5 + micro * 2.2;
         r += tex; g += tex; b += tex;
@@ -143,43 +143,46 @@ export class TerrainLayers {
       if (t.rock[gy * t.GW + gx]) cells.push([gx, gy, gy * t.GW + gx]);
     }
     const jit = (i: number, k: number) => { const v = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453; return v - Math.floor(v); };
-    // contact shadow
-    ctx.fillStyle = 'rgba(0,0,0,0.45)';
-    for (const [gx, gy, i] of cells) {
-      ctx.beginPath();
-      ctx.arc((gx + 0.5) * 16 + 2.5, (gy + 0.5) * 16 + 3.5, ROCK_R * (0.95 + jit(i, 1) * 0.25), 0, Math.PI * 2);
-      ctx.fill();
-    }
-    // body
-    for (const [gx, gy, i] of cells) {
-      const cx = (gx + 0.5) * 16 + (jit(i, 2) - 0.5) * 3, cy = (gy + 0.5) * 16 + (jit(i, 3) - 0.5) * 3;
-      const r = ROCK_R * (0.95 + jit(i, 1) * 0.25);
-      const gr = ctx.createRadialGradient(cx - r * 0.35, cy - r * 0.4, r * 0.1, cx, cy, r * 1.05);
-      const l = 26 + jit(i, 4) * 8;
-      gr.addColorStop(0, `rgb(${l + 14},${l + 17},${l + 19})`);
-      gr.addColorStop(0.7, `rgb(${l},${l + 3},${l + 5})`);
-      gr.addColorStop(1, `rgb(${l - 8},${l - 6},${l - 4})`);
-      ctx.fillStyle = gr;
-      ctx.beginPath();
-      const k = 7;
-      for (let a = 0; a <= k; a++) {
-        const ang = (a / k) * Math.PI * 2;
-        const rr = r * (0.88 + jit(i, a + 10) * 0.2);
-        const x = cx + Math.cos(ang) * rr, y = cy + Math.sin(ang) * rr;
-        if (a === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    // All rock cells are traced into one path so neighbouring cells merge into a single outcrop.
+    const blobPath = (dx: number, dy: number, scale: number) => {
+      const p = new Path2D();
+      for (const [gx, gy, i] of cells) {
+        const cx = (gx + 0.5) * 16 + (jit(i, 2) - 0.5) * 3 + dx, cy = (gy + 0.5) * 16 + (jit(i, 3) - 0.5) * 3 + dy;
+        const r = ROCK_R * 1.18 * scale * (0.92 + jit(i, 1) * 0.2);
+        const k = 9;
+        for (let a = 0; a <= k; a++) {
+          const ang = (a / k) * Math.PI * 2;
+          const rr = r * (0.86 + jit(i, a + 10) * 0.22);
+          const x = cx + Math.cos(ang) * rr, y = cy + Math.sin(ang) * rr;
+          if (a === 0) p.moveTo(x, y); else p.lineTo(x, y);
+        }
+        p.closePath();
       }
-      ctx.closePath();
-      ctx.fill();
-    }
-    // fine edge
-    ctx.strokeStyle = 'rgba(140,150,158,0.08)';
-    ctx.lineWidth = 0.6;
-    for (const [gx, gy, i] of cells) {
-      if (jit(i, 5) < 0.5) continue;
-      ctx.beginPath();
-      ctx.arc((gx + 0.5) * 16 - 2, (gy + 0.5) * 16 - 2, ROCK_R * 0.6, Math.PI * 1.1, Math.PI * 1.6);
-      ctx.stroke();
-    }
+      return p;
+    };
+    if (!cells.length) return;
+    const body = blobPath(0, 0, 1);
+    // soft contact shadow
+    ctx.save();
+    ctx.filter = 'blur(3px)';
+    ctx.fillStyle = 'rgba(0,0,0,0.5)';
+    ctx.translate(2.5, 4);
+    ctx.fill(blobPath(0, 0, 1.02), 'nonzero');
+    ctx.restore();
+    ctx.fillStyle = '#1d2226';
+    ctx.fill(body, 'nonzero');
+    // top-left lit face, clipped to the outcrop
+    ctx.save();
+    ctx.clip(body, 'nonzero');
+    ctx.fillStyle = '#272d32';
+    ctx.fill(blobPath(-2.5, -3, 0.82), 'nonzero');
+    ctx.filter = 'blur(2px)';
+    ctx.fillStyle = 'rgba(70,80,88,0.18)';
+    ctx.fill(blobPath(-4, -5, 0.45), 'nonzero');
+    ctx.restore();
+    ctx.strokeStyle = 'rgba(0,0,0,0.35)';
+    ctx.lineWidth = 1;
+    ctx.stroke(body);
   }
 
   /** Update field layers (vegetation / carrion). */
@@ -188,7 +191,7 @@ export class TerrainLayers {
     paint(this.veg, GW, GH, (i, d) => {
       const v = f.R[i] / 255;
       // pale desaturated olive-green, alpha by biomass
-      d[0] = 92 + v * 40; d[1] = 120 + v * 50; d[2] = 72 + v * 10; d[3] = Math.min(255, Math.pow(v, 0.8) * 150);
+      d[0] = 96 + v * 30; d[1] = 112 + v * 36; d[2] = 80 + v * 8; d[3] = Math.min(255, Math.pow(v, 0.85) * 120);
     });
     paint(this.meat, GW, GH, (i, d) => {
       const v = f.M[i] / 255;

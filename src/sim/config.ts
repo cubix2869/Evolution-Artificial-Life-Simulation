@@ -50,7 +50,7 @@ const baseWorld: WorldSettings = {
   seasonAmplitude: 0.25,
   dayLength: 150,
   seasonLength: 1200,
-  waterLevel: -0.32,
+  waterLevel: -0.18,
   rockDensity: 1,
   toxicity: 0.4,
   dayNight: true,
