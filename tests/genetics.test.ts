@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { Rng } from '../src/sim/rng';
-import { ARCHITECTURES, randomGenome, SimpleIdSource, validateGenome, cloneGenome, serializeGenome, LIMITS, BIO_RANGES, requiredLabels } from '../src/sim/genome';
+import { ARCHITECTURES, randomGenome, SimpleIdSource, validateGenome, cloneGenome, serializeGenome, LIMITS, BIO_RANGES, requiredLabels, genomeMass } from '../src/sim/genome';
 import { mutateGenome, crossover, geneticDistance } from '../src/sim/mutation';
 
 const ids = () => new SimpleIdSource();
@@ -108,5 +108,23 @@ describe('mutation and inheritance', () => {
       const parentIds = new Set([...a.segments, ...b.segments].map((s) => s.id));
       for (const s of c.segments) expect(parentIds.has(s.id)).toBe(true);
     }
+  });
+});
+
+describe('founders', () => {
+  it('every body plan starts in the same size range, so no plan gets a size head start', () => {
+    const rng = new Rng('founder-size'); const ids = new SimpleIdSource();
+    const means: number[] = [];
+    for (const a of ARCHITECTURES) {
+      let sum = 0;
+      for (let i = 0; i < 60; i++) {
+        const m = genomeMass(randomGenome(a, rng, ids));
+        expect(m).toBeGreaterThan(3.5);
+        expect(m).toBeLessThan(9.5);
+        sum += m;
+      }
+      means.push(sum / 60);
+    }
+    expect(Math.max(...means) / Math.min(...means)).toBeLessThan(1.15);
   });
 });

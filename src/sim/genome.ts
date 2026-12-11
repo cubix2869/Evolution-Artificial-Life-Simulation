@@ -384,6 +384,17 @@ export function randomBrain(segments: SegmentGene[], rng: Rng, ids: IdSource, hi
 
 export function randomGenome(arch: Architecture, rng: Rng, ids: IdSource, opts: { dietBias?: number } = {}): Genome {
   const segments = randomMorphology(arch, rng, ids);
+  // Founders of every body plan start in the same size range, so no plan gets an
+  // arbitrary head start from its template (larger bodies store more energy per
+  // unit of basal metabolism and win the first famine).
+  const target = rng.range(5, 8);
+  let m = 0;
+  for (const s of segments) m += segmentMass(s);
+  const f = Math.sqrt(target / m);
+  for (const s of segments) {
+    s.length = Math.min(LIMITS.length[1], Math.max(LIMITS.length[0], s.length * f));
+    s.radius = Math.min(LIMITS.radius[1], Math.max(LIMITS.radius[0], s.radius * f));
+  }
   const g: Genome = {
     id: ids.nextGenomeId(),
     parentIds: [],
