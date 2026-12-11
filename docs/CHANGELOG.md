@@ -41,3 +41,4 @@ Measurements and the reasoning behind each change are in [STATUS.md](STATUS.md).
 ### Tools
 - `scripts/min-pop.ts` (lowest population through a winter), `scripts/long-run.ts`, `scripts/lineage-probe.ts`, `scripts/predation-probe.ts`, `scripts/signal-probe.ts`, `scripts/alarm-probe.ts` (alarm calls and responses to scent), `scripts/sexual-probe.ts`.
 - Browser UI tests now also cover Laboratory trials (including switching to chemotaxis), saving and loading from the stored list, releasing a laboratory organism into an ecosystem, and exporting and re-importing an experiment file and the history CSV (18 tests).
+- New unit tests for efficiency trials, the immigration floor, all nine environmental events, the brushes and the organism tool (70 tests).
