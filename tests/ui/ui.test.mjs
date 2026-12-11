@@ -196,6 +196,27 @@ test('ecosystem sound is off by default and toggles on and off', async () => {
   assert.doesNotMatch(await btn.getAttribute('class'), /\bon\b/);
 });
 
+test('a Laboratory experiment runs trial generations and switches to chemotaxis trials', async () => {
+  await tip('New experiment').click();
+  await page.getByText('THE LONG WALK', { exact: true }).first().click();
+  await page.getByRole('button', { name: 'Begin experiment', exact: true }).click();
+  await page.locator('.topbar .live', { hasText: 'TRIAL' }).waitFor({ timeout: 15000 });
+  const gen = page.locator('.topbar .stat', { hasText: 'Trial gen' }).locator('.mono');
+  assert.equal(await gen.innerText(), '000');
+  await tip('Laboratory').click();
+  await page.getByRole('button', { name: 'Trial', exact: true }).click();
+  await page.locator('select').filter({ has: page.locator('option[value="target"]') }).selectOption('target');
+  await page.getByText('Chemotaxis assay', { exact: false }).waitFor();
+  await page.getByText('MAX', { exact: true }).first().click();
+  await page.waitForFunction(() => {
+    const el = [...document.querySelectorAll('.topbar .stat')].find((e) => e.textContent.includes('Trial gen'));
+    return el && Number(el.querySelector('.mono').textContent) >= 1;
+  }, null, { timeout: 60000 });
+  assert.notEqual(await page.locator('.topbar .stat', { hasText: 'Best' }).locator('.mono').innerText(), '—');
+  await page.getByText('1×', { exact: true }).first().click();
+  await page.keyboard.press('Escape');
+});
+
 test('no uncaught page errors occurred', () => {
   assert.deepEqual(errors, []);
 });
