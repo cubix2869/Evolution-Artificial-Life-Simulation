@@ -45,6 +45,11 @@ export class Body {
   len: Float64Array; rad: Float64Array;
   invM: Float64Array; invI: Float64Array; mass: Float64Array;
   aniso: Float64Array;
+  /** Per-step joint solver scratch (anchor arms, effective-mass matrix and its inverse determinant). */
+  jrAx!: Float64Array; jrAy!: Float64Array; jrBx!: Float64Array; jrBy!: Float64Array;
+  jK11!: Float64Array; jK12!: Float64Array; jK22!: Float64Array; jInv!: Float64Array;
+  /** cos/sin of each segment angle at the end of the last step (used by contacts). */
+  cs!: Float64Array; sn!: Float64Array;
   parent: Int16Array;
   /** Anchor offset along parent axis (parent-local x). */
   pAnchor: Float64Array;
@@ -76,6 +81,9 @@ export class Body {
     this.parent = new Int16Array(n);
     this.pAnchor = F(); this.rest = F(); this.range = F(); this.maxT = F(); this.kp = F(); this.kd = F();
     this.target = F(); this.torque = F(); this.touch = F();
+    this.jrAx = F(); this.jrAy = F(); this.jrBx = F(); this.jrBy = F();
+    this.jK11 = F(); this.jK12 = F(); this.jK22 = F(); this.jInv = F();
+    this.cs = F(); this.sn = F();
     let total = 0;
     for (let i = 0; i < n; i++) {
       const s = segs[i];
@@ -118,6 +126,7 @@ export class Body {
       this.y[i] = ayp + Math.sin(ac) * this.len[i] * 0.5;
     }
     this.vx.fill(0); this.vy.fill(0); this.w.fill(0);
+    this.updateTrig();
   }
 
   jointAngle(i: number): number {
@@ -200,19 +209,37 @@ export class Body {
       }
     }
 
-    // 3. Joint velocity constraints (sequential impulses)
-    const rAx = new Float64Array(n), rAy = new Float64Array(n), rBx = new Float64Array(n), rBy = new Float64Array(n);
+    // 3. Joint velocity constraints (sequential impulses). Anchor arms and the
+    // effective-mass matrix are constant during the iterations, so compute them once.
+    const { jrAx: rAx, jrAy: rAy, jrBx: rBx, jrBy: rBy, jK11, jK12, jK22, jInv } = this;
     for (let i = 1; i < n; i++) {
       const p = this.parent[i];
       rAx[i] = Math.cos(a[p]) * this.pAnchor[i];
       rAy[i] = Math.sin(a[p]) * this.pAnchor[i];
       rBx[i] = -Math.cos(a[i]) * this.len[i] * 0.5;
       rBy[i] = -Math.sin(a[i]) * this.len[i] * 0.5;
+      const mA = invM[p], mB = invM[i], iA = invI[p], iB = invI[i];
+      const rax = rAx[i], ray = rAy[i], rbx = rBx[i], rby = rBy[i];
+      const k11 = mA + mB + iA * ray * ray + iB * rby * rby;
+      const k12 = -iA * rax * ray - iB * rbx * rby;
+      const k22 = mA + mB + iA * rax * rax + iB * rbx * rbx;
+      const det = k11 * k22 - k12 * k12;
+      jK11[i] = k11; jK12[i] = k12; jK22[i] = k22;
+      jInv[i] = Math.abs(det) < 1e-12 ? 0 : 1 / det;
     }
     for (let it = 0; it < PHYS.velIterations; it++) {
       for (let i = 1; i < n; i++) {
+        const inv = jInv[i];
+        if (inv === 0) continue;
         const p = this.parent[i];
-        solveJointVel(this, p, i, rAx[i], rAy[i], rBx[i], rBy[i]);
+        const mA = invM[p], mB = invM[i], iA = invI[p], iB = invI[i];
+        const rax = rAx[i], ray = rAy[i], rbx = rBx[i], rby = rBy[i];
+        const cdx = vx[i] - w[i] * rby - (vx[p] - w[p] * ray);
+        const cdy = vy[i] + w[i] * rbx - (vy[p] + w[p] * rax);
+        const lx = -(jK22[i] * cdx - jK12[i] * cdy) * inv;
+        const ly = -(-jK12[i] * cdx + jK11[i] * cdy) * inv;
+        vx[p] -= lx * mA; vy[p] -= ly * mA; w[p] -= iA * (rax * ly - ray * lx);
+        vx[i] += lx * mB; vy[i] += ly * mB; w[i] += iB * (rbx * ly - rby * lx);
       }
     }
 
@@ -233,10 +260,12 @@ export class Body {
     for (let i = 0; i < n; i++) {
       if (!Number.isFinite(x[i]) || !Number.isFinite(y[i]) || !Number.isFinite(a[i]) || !Number.isFinite(vx[i]) || !Number.isFinite(w[i])) {
         this.recover();
+        this.updateTrig();
         return false;
       }
       // keep angles bounded for precision
       if (a[i] > 1e4 || a[i] < -1e4) a[i] = wrapAngle(a[i]);
+      this.cs[i] = Math.cos(a[i]); this.sn[i] = Math.sin(a[i]);
     }
     return true;
   }
@@ -266,6 +295,10 @@ export class Body {
     }
   }
 
+  updateTrig(): void {
+    for (let i = 0; i < this.n; i++) { this.cs[i] = Math.cos(this.a[i]); this.sn[i] = Math.sin(this.a[i]); }
+  }
+
   /** Reset to rest pose around the root after numerical failure. */
   recover(): void {
     let x0 = this.x[0], y0 = this.y[0], a0 = this.a[0];
@@ -292,22 +325,4 @@ export class Body {
   translate(dx: number, dy: number) {
     for (let i = 0; i < this.n; i++) { this.x[i] += dx; this.y[i] += dy; }
   }
-}
-
-function solveJointVel(b: Body, p: number, i: number, rax: number, ray: number, rbx: number, rby: number) {
-  const { vx, vy, w, invM, invI } = b;
-  const mA = invM[p], mB = invM[i], iA = invI[p], iB = invI[i];
-  // relative velocity at the anchor
-  const cdx = vx[i] - w[i] * rby - (vx[p] - w[p] * ray);
-  const cdy = vy[i] + w[i] * rbx - (vy[p] + w[p] * rax);
-  const k11 = mA + mB + iA * ray * ray + iB * rby * rby;
-  const k12 = -iA * rax * ray - iB * rbx * rby;
-  const k22 = mA + mB + iA * rax * rax + iB * rbx * rbx;
-  const det = k11 * k22 - k12 * k12;
-  if (Math.abs(det) < 1e-12) return;
-  const inv = 1 / det;
-  const lx = -(k22 * cdx - k12 * cdy) * inv;
-  const ly = -(-k12 * cdx + k11 * cdy) * inv;
-  vx[p] -= lx * mA; vy[p] -= ly * mA; w[p] -= iA * (rax * ly - ray * lx);
-  vx[i] += lx * mB; vy[i] += ly * mB; w[i] += iB * (rbx * ly - rby * lx);
 }

@@ -22,25 +22,50 @@ const MILESTONE_GENS = [0, 1, 2, 3, 5, 8, 10, 15, 20, 25, 30, 40, 50, 60, 75, 10
 
 export interface Intervention { t: number; kind: string; detail: string; x?: number; y?: number }
 
+/**
+ * Uniform grid over the world, rebuilt each step with a counting sort (no
+ * per-step allocation once warm). Within a cell, organisms keep insertion order.
+ */
 class SpatialHash {
   cell: number;
-  map = new Map<number, Organism[]>();
+  private gw = 0; private gh = 0;
+  private start = new Int32Array(0);
+  private items: Organism[] = [];
+  private cellOf = new Int32Array(0);
   constructor(cell: number) { this.cell = cell; }
-  key(cx: number, cy: number) { return (cx + 1024) * 4096 + (cy + 1024); }
-  clear() { this.map.clear(); }
-  insert(o: Organism) {
-    const k = this.key(Math.floor(o.x / this.cell), Math.floor(o.y / this.cell));
-    const b = this.map.get(k);
-    if (b) b.push(o); else this.map.set(k, [o]);
+  build(orgs: Organism[], W: number, H: number) {
+    const c = this.cell;
+    const gw = Math.ceil(W / c) + 1, gh = Math.ceil(H / c) + 1;
+    if (gw !== this.gw || gh !== this.gh) { this.gw = gw; this.gh = gh; this.start = new Int32Array(gw * gh + 1); }
+    const start = this.start;
+    start.fill(0);
+    if (this.cellOf.length < orgs.length) this.cellOf = new Int32Array(orgs.length * 2);
+    const cellOf = this.cellOf;
+    for (let k = 0; k < orgs.length; k++) {
+      const o = orgs[k];
+      const cx = Math.min(gw - 1, Math.max(0, Math.floor(o.x / c)));
+      const cy = Math.min(gh - 1, Math.max(0, Math.floor(o.y / c)));
+      const ci = cy * gw + cx;
+      cellOf[k] = ci;
+      start[ci + 1]++;
+    }
+    for (let i = 0; i < gw * gh; i++) start[i + 1] += start[i];
+    this.items.length = orgs.length;
+    const fill = this.fillBuf.length >= gw * gh ? this.fillBuf : (this.fillBuf = new Int32Array(gw * gh * 2));
+    fill.set(start.subarray(0, gw * gh));
+    for (let k = 0; k < orgs.length; k++) this.items[fill[cellOf[k]]++] = orgs[k];
   }
+  private fillBuf = new Int32Array(0);
   query(x: number, y: number, r: number, out: Organism[]): Organism[] {
     out.length = 0;
-    const c = this.cell;
-    const x0 = Math.floor((x - r) / c), x1 = Math.floor((x + r) / c);
-    const y0 = Math.floor((y - r) / c), y1 = Math.floor((y + r) / c);
+    const c = this.cell, gw = this.gw, gh = this.gh;
+    if (!gw) return out;
+    const x0 = Math.max(0, Math.floor((x - r) / c)), x1 = Math.min(gw - 1, Math.floor((x + r) / c));
+    const y0 = Math.max(0, Math.floor((y - r) / c)), y1 = Math.min(gh - 1, Math.floor((y + r) / c));
+    const start = this.start, items = this.items;
     for (let cy = y0; cy <= y1; cy++) for (let cx = x0; cx <= x1; cx++) {
-      const b = this.map.get(this.key(cx, cy));
-      if (b) for (const o of b) out.push(o);
+      const ci = cy * gw + cx;
+      for (let k = start[ci], e = start[ci + 1]; k < e; k++) out.push(items[k]);
     }
     return out;
   }
@@ -214,8 +239,7 @@ export class Simulation {
     const neural = this.stepCount % NEURAL_EVERY === 0;
     const w = this.world;
     // spatial index
-    this.hash.clear();
-    for (const o of this.organisms) this.hash.insert(o);
+    this.hash.build(this.organisms, this.world.W, this.world.H);
 
     if (neural) {
       const t0 = now();
@@ -303,7 +327,7 @@ export class Simulation {
     const o = this.ssOut;
     for (let i = 0; i < a.n; i++) {
       const hlA = a.len[i] * 0.5;
-      const cAi = Math.cos(a.a[i]), sAi = Math.sin(a.a[i]);
+      const cAi = a.cs[i], sAi = a.sn[i];
       const p1x = a.x[i] - cAi * hlA, p1y = a.y[i] - sAi * hlA, q1x = a.x[i] + cAi * hlA, q1y = a.y[i] + sAi * hlA;
       for (let j = 0; j < b.n; j++) {
         const rr = a.rad[i] + b.rad[j];
@@ -311,7 +335,7 @@ export class Simulation {
         const reach = hlA + b.len[j] * 0.5 + rr;
         if (dxc * dxc + dyc * dyc > reach * reach) continue;
         const hlB = b.len[j] * 0.5;
-        const cB = Math.cos(b.a[j]), sB = Math.sin(b.a[j]);
+        const cB = b.cs[j], sB = b.sn[j];
         const p2x = b.x[j] - cB * hlB, p2y = b.y[j] - sB * hlB, q2x = b.x[j] + cB * hlB, q2y = b.y[j] + sB * hlB;
         segSegClosest(p1x, p1y, q1x, q1y, p2x, p2y, q2x, q2y, o);
         if (o.d2 >= rr * rr) continue;
@@ -404,7 +428,7 @@ export class Simulation {
       for (let i = 0; i < b.n; i++) {
         const r = b.rad[i];
         const hl = b.len[i] * 0.5;
-        const c = Math.cos(b.a[i]), s = Math.sin(b.a[i]);
+        const c = b.cs[i], s = b.sn[i];
         const samples = Math.max(2, Math.ceil(b.len[i] / (r * 1.5)) + 1);
         for (let k = 0; k < samples; k++) {
           const t = samples === 1 ? 0 : (k / (samples - 1)) * 2 - 1;
@@ -413,7 +437,20 @@ export class Simulation {
           let pushX = 0, pushY = 0;
           if (px < r) pushX = r - px; else if (px > W - r) pushX = W - r - px;
           if (py < r) pushY = r - py; else if (py > H - r) pushY = H - r - py;
-          // rocks (each rock cell is a circle)
+          // rocks (each rock cell is a circle); skip samples with no rock within reach
+          const sgx = Math.floor(px / CELL), sgy = Math.floor(py / CELL);
+          const inGrid = sgx >= 0 && sgy >= 0 && sgx < w.GW && sgy < w.GH;
+          if (inGrid && !near[sgy * w.GW + sgx]) {
+            if (pushX !== 0 || pushY !== 0) {
+              b.x[i] += pushX; b.y[i] += pushY;
+              const pl = Math.hypot(pushX, pushY);
+              const nx = pushX / pl, ny = pushY / pl;
+              const vn = b.vx[i] * nx + b.vy[i] * ny;
+              if (vn < 0) { b.vx[i] -= vn * nx; b.vy[i] -= vn * ny; }
+              b.touch[i] += pl;
+            }
+            continue;
+          }
           const cx0 = Math.floor((px - r - ROCK_RADIUS) / CELL), cx1 = Math.floor((px + r + ROCK_RADIUS) / CELL);
           const cy0 = Math.floor((py - r - ROCK_RADIUS) / CELL), cy1 = Math.floor((py + r + ROCK_RADIUS) / CELL);
           for (let gy = cy0; gy <= cy1; gy++) {
@@ -1150,6 +1187,7 @@ export class Simulation {
       if (s.body.x.length === o.body.n) {
         o.body.x.set(s.body.x); o.body.y.set(s.body.y); o.body.a.set(s.body.a);
         o.body.vx.set(s.body.vx); o.body.vy.set(s.body.vy); o.body.w.set(s.body.w);
+        o.body.updateTrig();
       }
       if (s.hidden?.length === o.brain.hidden.length) o.brain.hidden.set(s.hidden);
       o.energy = s.energy; o.health = s.health; o.age = s.age; o.speciesId = s.speciesId; o.lastRepro = s.lastRepro; o.phase = s.phase;
