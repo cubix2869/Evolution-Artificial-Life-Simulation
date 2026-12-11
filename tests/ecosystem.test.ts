@@ -124,6 +124,35 @@ describe('world', () => {
   });
 });
 
+describe('organism tool', () => {
+  it('spawns random, cloned and imported organisms as marked manual interventions, and rejects bad input', () => {
+    const sim = new Simulation(small('spawn'));
+    const w = sim.world;
+    const n0 = sim.organisms.length;
+    const r = sim.spawn('random', w.W / 2, w.H / 2, { arch: 'radial', count: 3 });
+    expect(r.length).toBe(3);
+    for (const o of r) { expect(o.genome.architecture).toBe('radial'); expect(o.manual).toBe(true); }
+    const src = sim.organisms[0];
+    const c = sim.spawn('clone', w.W / 2, w.H / 2, { sourceId: src.id });
+    expect(c.length).toBe(1);
+    expect(c[0].genome.parentIds).toEqual([src.genome.id]);
+    expect(c[0].genome.id).not.toBe(src.genome.id);
+    expect(c[0].genome.segments.length).toBe(src.genome.segments.length);
+    const imported = JSON.parse(JSON.stringify(src.genome));
+    imported.engineered = true;
+    const g = sim.spawn('genome', w.W / 2, w.H / 2, { genome: imported, count: 2, label: 'test import' });
+    expect(g.length).toBe(2);
+    for (const o of g) expect(o.genome.engineered).toBe(true);
+    expect(sim.spawn('clone', 0, 0, { sourceId: 987654321 }).length).toBe(0);
+    expect(sim.spawn('genome', 0, 0, { genome: { nonsense: true } as any }).length).toBe(0);
+    expect(sim.spawn('random', w.W / 2, w.H / 2, { count: 500 }).length).toBe(50); // capped
+    expect(sim.organisms.length).toBe(n0 + 3 + 1 + 2 + 50);
+    expect(sim.interventions.filter((e) => e.kind.startsWith('Spawn: ')).map((e) => e.kind)).toEqual(['Spawn: random', 'Spawn: clone', 'Spawn: test import', 'Spawn: random']);
+    run(sim, 2);
+    for (const o of sim.organisms) expect(Number.isFinite(o.x) && Number.isFinite(o.energy)).toBe(true);
+  });
+});
+
 describe('brushes', () => {
   it('paint plants, rock, resistance and temperature within their limits', () => {
     const s = getPreset('genesis').build();
