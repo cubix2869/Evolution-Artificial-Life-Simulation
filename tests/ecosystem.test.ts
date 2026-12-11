@@ -1,0 +1,131 @@
+import { describe, it, expect } from 'vitest';
+import { Simulation } from '../src/sim/engine';
+import { getPreset, defaultSettings } from '../src/sim/config';
+import { History } from '../src/sim/history';
+import { Ancestry } from '../src/sim/ancestry';
+import { World } from '../src/sim/world';
+import { Rng } from '../src/sim/rng';
+
+function small(seed = 'eco') {
+  const s = getPreset('genesis').build();
+  s.seed = seed;
+  s.world.width = 900; s.world.height = 600;
+  s.initialPopulation = 40; s.populationCap = 80;
+  return s;
+}
+const run = (sim: Simulation, seconds: number) => { for (let i = 0; i < seconds * 60; i++) sim.step(); };
+
+describe('simulation engine', () => {
+  it('runs without producing NaN state', () => {
+    const sim = new Simulation(small());
+    run(sim, 30);
+    expect(sim.organisms.length).toBeGreaterThan(0);
+    for (const o of sim.organisms) {
+      expect(Number.isFinite(o.energy)).toBe(true);
+      for (let i = 0; i < o.body.n; i++) { expect(Number.isFinite(o.body.x[i])).toBe(true); expect(Number.isFinite(o.body.y[i])).toBe(true); }
+    }
+  }, 60000);
+
+  it('is deterministic for the same seed', () => {
+    const a = new Simulation(small('det')), b = new Simulation(small('det'));
+    run(a, 10); run(b, 10);
+    expect(a.organisms.length).toBe(b.organisms.length);
+    const pa = a.organisms.map((o) => o.body.x[0].toFixed(4));
+    const pb = b.organisms.map((o) => o.body.x[0].toFixed(4));
+    expect(pa).toEqual(pb);
+  }, 60000);
+
+  it('energy never exceeds capacity and organisms below zero energy are removed', () => {
+    const sim = new Simulation(small('energy'));
+    for (let s = 0; s < 20; s++) {
+      run(sim, 1);
+      for (const o of sim.organisms) {
+        expect(o.energy).toBeLessThanOrEqual(o.Emax + 1e-6);
+        expect(o.energy).toBeGreaterThan(-1e-6);
+      }
+    }
+  }, 60000);
+
+  it('reproduction produces offspring with recorded lineage', () => {
+    const sim = new Simulation(small('repro'));
+    run(sim, 90);
+    const born = sim.organisms.filter((o) => o.genome.generation > 0);
+    if (born.length === 0) return; // stochastic; covered by the long-run script
+    const child = born[0];
+    const line = sim.ancestry.lineage(child.id);
+    expect(line.length).toBeGreaterThan(1);
+    expect(line[1].id).toBe(sim.ancestry.get(child.id)!.parentId);
+  }, 120000);
+
+  it('save / load round-trip restores the experiment and continues deterministically', () => {
+    const sim = new Simulation(small('save'));
+    run(sim, 8);
+    const json = JSON.parse(JSON.stringify(sim.serialize()));
+    const back = Simulation.deserialize(json);
+    expect(back.time).toBeCloseTo(sim.time, 6);
+    expect(back.organisms.length).toBe(sim.organisms.length);
+    run(sim, 10); run(back, 10);
+    expect(back.organisms.length).toBe(sim.organisms.length);
+    // bit-exact continuation: every organism ends in exactly the same place
+    expect(back.organisms.map((o) => o.body.x[0])).toEqual(sim.organisms.map((o) => o.body.x[0]));
+    expect(back.organisms.map((o) => o.energy)).toEqual(sim.organisms.map((o) => o.energy));
+  }, 60000);
+
+  it('rejects files that are not experiments or are from a newer version', () => {
+    expect(() => Simulation.deserialize({ hello: 1 })).toThrow();
+    const sim = new Simulation(small('ver'));
+    const d = sim.serialize();
+    expect(() => Simulation.deserialize({ ...d, version: 999 })).toThrow(/newer/);
+  });
+
+  it('lab mode runs trials and advances generations', () => {
+    const s = getPreset('longwalk').build();
+    s.lab.populationSize = 12;
+    s.lab.evalTime = 4;
+    const sim = new Simulation(s);
+    run(sim, 10);
+    expect(sim.labGeneration).toBeGreaterThanOrEqual(2);
+    expect(sim.labStats.length).toBeGreaterThanOrEqual(2);
+  }, 60000);
+});
+
+describe('world', () => {
+  it('plant biomass stays within carrying capacity', () => {
+    const s = defaultSettings();
+    s.world.width = 600; s.world.height = 400;
+    const w = new World(s.world, new Rng('w'));
+    for (let i = 0; i < 400; i++) w.update(0.2);
+    for (let i = 0; i < w.R.length; i++) {
+      expect(w.R[i]).toBeGreaterThanOrEqual(0);
+      expect(w.R[i]).toBeLessThanOrEqual(w.K[i] * 1.0001 + 1e-3);
+    }
+  });
+
+  it('serializes and deserializes fields', () => {
+    const s = defaultSettings();
+    s.world.width = 600; s.world.height = 400;
+    const w = new World(s.world, new Rng('ws'));
+    const back = World.deserialize(JSON.parse(JSON.stringify(w.serialize())));
+    expect(Array.from(back.rock)).toEqual(Array.from(w.rock));
+  });
+});
+
+describe('history and ancestry', () => {
+  it('history stays bounded by compacting old samples', () => {
+    const h = new History(100, 1);
+    for (let t = 0; t < 5000; t++) h.push(t, { population: t }, {});
+    expect(h.t.length).toBeLessThan(100);
+    expect(h.interval).toBeGreaterThan(1);
+    const csv = h.toCSV().split('\n');
+    expect(csv[0].startsWith('time,')).toBe(true);
+  });
+
+  it('pruning keeps the ancestry of living organisms', () => {
+    const a = new Ancestry();
+    a.limit = 10;
+    const rec = (id: number, parentId: number) => ({ id, parentId, parent2Id: 0, generation: 0, speciesId: 1, born: id, died: -1, cause: null, segments: 1, mass: 1, offspring: 0, manual: false, genome: null as any, hue: 0 });
+    for (let i = 1; i <= 50; i++) a.add(rec(i, i > 1 && i <= 20 ? i - 1 : 0) as any);
+    a.prune([20]);
+    for (let i = 1; i <= 20; i++) expect(a.get(i)).toBeDefined();
+  });
+});

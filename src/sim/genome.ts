@@ -638,8 +638,9 @@ export function cloneGenome(g: Genome): Genome {
 const r4 = (v: number) => Math.round(v * 1e4) / 1e4;
 
 /** Compact JSON-friendly form (rounded floats). */
-export function serializeGenome(g: Genome): Genome {
+export function serializeGenome(g: Genome, exact = false): Genome {
   const c = cloneGenome(g);
+  if (exact) return c;
   c.segments.forEach((s) => {
     for (const k of ['attach', 'restAngle', 'length', 'radius', 'density', 'range', 'strength', 'stiffness', 'aniso'] as const) s[k] = r4(s[k]);
   });

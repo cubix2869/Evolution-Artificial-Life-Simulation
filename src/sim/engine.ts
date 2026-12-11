@@ -1052,13 +1052,22 @@ export class Simulation {
       nextOrgId: this.nextOrgId,
       world: this.world.serialize(),
       organisms: this.organisms.map((o) => ({
-        id: o.id, genome: serializeGenome(o.genome),
+        id: o.id, genome: serializeGenome(o.genome, true),
         body: { x: Array.from(o.body.x), y: Array.from(o.body.y), a: Array.from(o.body.a), vx: Array.from(o.body.vx), vy: Array.from(o.body.vy), w: Array.from(o.body.w) },
         hidden: Array.from(o.brain.hidden),
         energy: o.energy, health: o.health, age: o.age, speciesId: o.speciesId, birthTime: o.birthTime, lastRepro: o.lastRepro, phase: o.phase,
         manual: o.manual, distance: o.distance, energyUsed: o.energyUsed, foodEaten: o.foodEaten, meatEaten: o.meatEaten, offspring: o.offspring,
         startX: o.startX, startY: o.startY,
+        rt: {
+          target: Array.from(o.body.target), input: Array.from(o.brain.input), output: Array.from(o.brain.output),
+          effort: o.effort, feed: o.feed, repro: o.repro, signal: o.signal, stress: o.stress,
+          lastAttacked: o.lastAttacked, attackedBy: o.attackedBy, lastIntake: o.lastIntake, speed: o.speed,
+          moveAcc: this.moveAcc.get(o.id) ?? 0,
+          prevHidden: Array.from(o.brain.prevHidden), resistance: o.body.resistance, torque: Array.from(o.body.torque),
+          lastWork: o.body.lastWork, lastEffort: o.body.lastEffort, drainOther: o.drainOther, drainStress: o.drainStress,
+        },
       })),
+      immigrationTimer: this.immigrationTimer,
       species: this.species.serialize(),
       ancestry: this.ancestry.serialize(),
       history: this.history.serialize(),
@@ -1089,6 +1098,7 @@ export class Simulation {
     sim.milestones = d.milestones ?? [];
     if (d.ledger) sim.ledger = d.ledger;
     sim.scheduledDone = new Set(d.scheduledDone ?? []);
+    sim.immigrationTimer = d.immigrationTimer ?? 0;
     if (d.lab) {
       sim.labGeneration = d.lab.generation; sim.labTimer = d.lab.timer; sim.labStats = d.lab.stats ?? [];
       sim.labBestEver = d.lab.bestEver ?? { fitness: -Infinity, genome: null, generation: 0 };
@@ -1108,6 +1118,20 @@ export class Simulation {
       o.manual = s.manual; o.distance = s.distance; o.energyUsed = s.energyUsed; o.foodEaten = s.foodEaten; o.meatEaten = s.meatEaten ?? 0; o.offspring = s.offspring;
       o.startX = s.startX ?? o.x; o.startY = s.startY ?? o.y;
       o.resetOdometry();
+      const rt = s.rt;
+      if (rt) {
+        if (rt.target?.length === o.body.n) o.body.target.set(rt.target);
+        if (rt.input?.length === o.brain.input.length) o.brain.input.set(rt.input);
+        if (rt.output?.length === o.brain.output.length) o.brain.output.set(rt.output);
+        o.effort = rt.effort; o.feed = rt.feed; o.repro = rt.repro; o.signal = rt.signal; o.stress = rt.stress;
+        o.lastAttacked = rt.lastAttacked; o.attackedBy = rt.attackedBy; o.lastIntake = rt.lastIntake; o.speed = rt.speed;
+        if (rt.moveAcc) sim.moveAcc.set(o.id, rt.moveAcc);
+        if (rt.prevHidden?.length === o.brain.prevHidden.length) o.brain.prevHidden.set(rt.prevHidden);
+        if (rt.torque?.length === o.body.n) o.body.torque.set(rt.torque);
+        if (typeof rt.resistance === 'number') o.body.resistance = rt.resistance;
+        o.body.lastWork = rt.lastWork ?? 0; o.body.lastEffort = rt.lastEffort ?? 0;
+        o.drainOther = rt.drainOther ?? 0; o.drainStress = rt.drainStress ?? 0;
+      }
       if (sim.settings.plasticity) o.brain.plasticity = 0.01;
       sim.organisms.push(o);
       sim.byId.set(o.id, o);

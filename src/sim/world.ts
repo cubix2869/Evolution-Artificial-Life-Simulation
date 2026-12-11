@@ -501,7 +501,8 @@ export class World {
   // ------------------------------------------------------------ persistence
 
   serialize() {
-    const enc = (a: Float32Array | Uint8Array) => Array.from(a, (v) => Math.round(v * 1000) / 1000);
+    // Float32 values convert to JS numbers exactly, so a save restores the field bit for bit.
+    const enc = (a: Float32Array | Uint8Array) => Array.from(a);
     return {
       settings: this.settings,
       time: this.time,
@@ -510,7 +511,8 @@ export class World {
       nextEventId: this.nextEventId,
       elev: enc(this.elev), moist: enc(this.moist), baseTemp: enc(this.baseTemp), tempOff: enc(this.tempOff),
       fert: enc(this.fert), resist: enc(this.resist), tox: enc(this.tox), rock: Array.from(this.rock),
-      R: enc(this.R), M: enc(this.M),
+      R: enc(this.R), M: enc(this.M), scent: enc(this.scent),
+      moistMul: this.moistMul, globalTempOff: this.globalTempOff,
       plantGrowth: this.plantGrowth, meatToSoil: this.meatToSoil,
     };
   }
@@ -524,6 +526,8 @@ export class World {
     w.tox.set(chk(d.tox, 'tox')); w.rock.set(chk(d.rock, 'rock')); w.R.set(chk(d.R, 'R')); w.M.set(chk(d.M, 'M'));
     w.time = d.time; w.waterLevel = d.waterLevel; w.events = d.events ?? []; w.nextEventId = d.nextEventId ?? 1;
     w.plantGrowth = d.plantGrowth ?? 0; w.meatToSoil = d.meatToSoil ?? 0;
+    if (Array.isArray(d.scent) && d.scent.length === n) w.scent.set(d.scent);
+    w.moistMul = d.moistMul ?? 1; w.globalTempOff = d.globalTempOff ?? 0;
     w.computeK();
     w.terrainVersion++;
     return w;

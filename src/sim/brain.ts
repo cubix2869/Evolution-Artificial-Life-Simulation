@@ -21,7 +21,7 @@ export class Brain {
   readonly bO: Float32Array;
   readonly input: Float32Array;
   hidden: Float32Array;
-  private prevHidden: Float32Array;
+  prevHidden: Float32Array;
   readonly output: Float32Array;
   readonly inIndex: Map<string, number>;
   readonly outIndex: Map<string, number>;
