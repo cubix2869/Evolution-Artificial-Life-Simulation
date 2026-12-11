@@ -8,7 +8,7 @@ const STORE = 'saves';
 const SPECIMENS = 'specimens';
 const MOMENTS = 'moments';
 /** Moments kept in IndexedDB across all runs (oldest evicted first). */
-export const MAX_STORED_MOMENTS = 30;
+export const MAX_STORED_MOMENTS = 20;
 export const MAX_SAVES = 12;
 
 export interface SaveMeta { id: string; name: string; preset: string; seed: string; savedAt: number; simTime: number; population: number; auto: boolean; bytes: number; version: number }
