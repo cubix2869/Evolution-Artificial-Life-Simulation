@@ -196,6 +196,7 @@ function WelcomeHint() {
   }, [open, step]);
   if (!open || step) return null;
   const close = () => { setOpen(false); localStorage.setItem('evolution.hinted', '1'); };
+  const touch = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches;
   return (
     <div className="welcome" role="note">
       <div className="t">Getting around</div>
@@ -203,7 +204,7 @@ function WelcomeHint() {
         <li><b>Click any organism</b> to see its body, brain and energy. Press F to follow it.</li>
         <li><b>Left bar:</b> tools that change the world (plants, rocks, heat, events), then panels for charts, family trees and the experiment's rules.</li>
         <li><b>Bottom bar:</b> speed, and views that recolour the world by energy, species, brain activity and more.</li>
-        <li>Scroll to zoom, drag to pan. Hover over any button for what it does.</li>
+        <li>{touch ? 'Pinch to zoom, drag to pan. The ? button at the bottom of the left bar opens a full guide.' : 'Scroll to zoom, drag to pan. Hover over any button for what it does.'}</li>
       </ul>
       <div className="row">
         <button className="chip" onClick={() => { close(); set({ panel: 'help' }); }}>Full guide</button>
