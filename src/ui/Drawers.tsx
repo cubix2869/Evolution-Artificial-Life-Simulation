@@ -128,6 +128,14 @@ function Help() {
       <div className="list" style={{ marginBottom: 18 }}>
         {keys.map(([k, v]) => <div className="item" key={k} style={{ gridTemplateColumns: '110px 1fr' }}><span className="mono">{k}</span><span className="dim">{v}</span></div>)}
       </div>
+      <div className="label" style={{ marginBottom: 6 }}>Things to try</div>
+      <div className="note" style={{ fontSize: 12, color: 'var(--text-2)', marginBottom: 18 }}>
+        <p><b>Why worms win without feathering.</b> In GENESIS, open Laboratory → Save &amp; export → Fork (counterfactual), then untick Laboratory → Conditions → Limb feathering. Within about ten minutes the undulating vermiform plan usually replaces the limbed plans in your branch while they persist in branch A. Compare in Observation → Species → Population by founding body plan.</p>
+        <p><b>Small or large offspring.</b> Tick Laboratory → Conditions → Developmental growth. Offspring are born small and grow, and their birth size is itself a gene: watch Observation → Physical → Mean birth size, or a selected organism's Birth size in the inspector.</p>
+        <p><b>Winters.</b> Start FROST or SCARCITY from New experiment and watch Observation → Population around the first winter (about 12–18 simulated minutes), then Evolutionary history → Trait history for temperature tolerance.</p>
+        <p><b>Predators.</b> Select an organism with mandibles (a carnivore) and follow it with F. Observation → Mortality shows how many deaths are kills, and the Energy tab how much of all intake comes from predation.</p>
+        <p><b>Breed a swimmer.</b> Start THE LONG WALK from New experiment, let it run for a few minutes at MAX, keep the best with Laboratory → Trial → Save to specimens, then start an ecosystem and place it with Hall of specimens → Introduce.</p>
+      </div>
       <div className="label" style={{ marginBottom: 6 }}>Model notes</div>
       <div className="note" style={{ fontSize: 12, color: 'var(--text-2)' }}>
         <p><b>Locomotion.</b> Bodies are rigid capsule segments linked by motorised revolute joints (PD control, torque-limited). The world is top-down with no gravity: organisms move only by pushing against the ground through anisotropic resistance (sideways drag exceeds lengthwise drag), a simplified resistive-force model. Limbs set off their parent's axis feather on the return stroke (about a third of the sideways drag, as oars and fins do), so rowing works as well as undulating; without that, a limb swept back and forth undoes on the way back what it gained on the way forward. With resistance removed the centre of mass cannot move; this is covered by automated tests.</p>
