@@ -136,6 +136,8 @@ export const PRESETS: PresetInfo[] = [
     s.world.style = 'archipelago';
     s.world.rockDensity = 0.6;
     s.world.toxicity = 0.2;
+    s.world.regen = 0.06; // islands are small: faster regrowth damps boom-and-bust overshoot
+    s.initialPopulation = 110;
   }),
   preset('longwalk', 'THE LONG WALK', 'Controlled locomotion experiment with an explicit fitness function. Evolve efficient travel.', (s) => {
     s.mode = 'lab';
