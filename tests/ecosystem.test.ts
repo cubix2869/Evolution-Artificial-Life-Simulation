@@ -124,6 +124,27 @@ describe('world', () => {
   });
 });
 
+describe('species records', () => {
+  it('track living members, and mark and log a cluster extinct when its last member dies', () => {
+    const sim = new Simulation(small('species'));
+    run(sim, 20);
+    const counts = new Map<number, number>();
+    for (const o of sim.organisms) counts.set(o.speciesId, (counts.get(o.speciesId) ?? 0) + 1);
+    for (const sp of sim.species.living()) expect(sp.population).toBe(counts.get(sp.id) ?? 0);
+    for (const [id, n] of counts) expect(sim.species.byId.get(id)!.population).toBe(n);
+    // remove every member of the largest cluster
+    const [target] = [...counts.entries()].sort((a, b) => b[1] - a[1])[0];
+    for (const o of sim.organisms.filter((x) => x.speciesId === target)) sim.kill(o, 'starvation', false);
+    const sp = sim.species.byId.get(target)!;
+    expect(sp.population).toBe(0);
+    expect(sp.extinct).toBe(true);
+    expect(sp.extinctAt).toBeCloseTo(sim.time, 9);
+    expect(sp.peak).toBeGreaterThanOrEqual(counts.get(target)!);
+    expect(sim.timeline.some((e) => e.kind === 'extinction' && e.label === `${sp.name} extinct`)).toBe(true);
+    expect(sim.species.living().some((x) => x.id === target)).toBe(false);
+  });
+});
+
 describe('organism tool', () => {
   it('spawns random, cloned and imported organisms as marked manual interventions, and rejects bad input', () => {
     const sim = new Simulation(small('spawn'));
