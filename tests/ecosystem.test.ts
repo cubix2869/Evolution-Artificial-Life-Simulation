@@ -59,7 +59,7 @@ describe('simulation engine', () => {
 
   it('save / load round-trip restores the experiment and continues deterministically', () => {
     const sim = new Simulation(small('save'));
-    run(sim, 8);
+    run(sim, 24); // the 30 s maintenance pass falls inside the continued run below
     const json = JSON.parse(JSON.stringify(sim.serialize()));
     const back = Simulation.deserialize(json);
     expect(back.time).toBeCloseTo(sim.time, 6);

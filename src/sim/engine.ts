@@ -746,7 +746,8 @@ export class Simulation {
 
   /** Periodic, infrequent upkeep: species representatives and ancestry pruning. */
   private maintenance() {
-    // refresh representatives: member nearest to the species' current mean is approximated by a random member
+    // refresh representatives with an approximate medoid: of a few random candidates,
+    // the one closest on average to a random sample of members (keeps clusters coherent)
     const members = new Map<number, Organism[]>();
     for (const o of this.organisms) {
       const l = members.get(o.speciesId);
@@ -755,7 +756,13 @@ export class Simulation {
     for (const [id, l] of members) {
       const s = this.species.byId.get(id);
       if (!s) continue;
-      const pick = l[Math.floor(this.statRng.next() * l.length)];
+      const sample = Array.from({ length: Math.min(10, l.length) }, () => l[Math.floor(this.statRng.next() * l.length)]);
+      let pick = sample[0], bestD = Infinity;
+      for (let c = 0; c < Math.min(6, sample.length); c++) {
+        let d = 0;
+        for (const m of sample) d += geneticDistance(sample[c].genome, m.genome);
+        if (d < bestD) { bestD = d; pick = sample[c]; }
+      }
       s.representative = serializeGenome(pick.genome);
       let dsum = 0, dn = 0;
       for (let k = 0; k < Math.min(8, l.length); k++) {
@@ -1126,6 +1133,7 @@ export class Simulation {
       savedAt: Date.now(),
       settings: this.settings,
       rng: this.rng.getState(),
+      statRng: this.statRng.getState(),
       ids: { genome: this.ids.genome, innovation: this.ids.innovation, neuron: this.ids.neuron },
       time: this.time,
       stepCount: this.stepCount,
@@ -1157,7 +1165,7 @@ export class Simulation {
       milestones: this.milestones,
       ledger: this.ledger,
       scheduledDone: Array.from(this.scheduledDone),
-      lab: { generation: this.labGeneration, timer: this.labTimer, stats: this.labStats, bestEver: this.labBestEver, heading: this.labHeading, target: this.labTarget },
+      lab: { spin: Array.from(this.labSpin.entries()), generation: this.labGeneration, timer: this.labTimer, stats: this.labStats, bestEver: this.labBestEver, heading: this.labHeading, target: this.labTarget },
     };
   }
 
@@ -1168,6 +1176,7 @@ export class Simulation {
     if (!d.settings || !d.world || !Array.isArray(d.organisms)) throw new Error('Save file is incomplete or corrupted.');
     const sim = new Simulation(d.settings, { empty: true });
     sim.rng.setState(d.rng);
+    if (d.statRng) sim.statRng.setState(d.statRng);
     sim.ids.genome = d.ids.genome; sim.ids.innovation = d.ids.innovation; sim.ids.neuron = d.ids.neuron;
     sim.time = d.time; sim.stepCount = d.stepCount; sim.nextOrgId = d.nextOrgId;
     sim.world = World.deserialize(d.world);
@@ -1184,6 +1193,7 @@ export class Simulation {
       sim.labGeneration = d.lab.generation; sim.labTimer = d.lab.timer; sim.labStats = d.lab.stats ?? [];
       sim.labBestEver = d.lab.bestEver ?? { fitness: -Infinity, genome: null, generation: 0 };
       if (sim.labBestEver.fitness === null) sim.labBestEver.fitness = -Infinity;
+      sim.labSpin = new Map(d.lab.spin ?? []);
       sim.labHeading = d.lab.heading ?? 0; sim.labTarget = d.lab.target ?? { x: 0, y: 0 };
     }
     for (const s of d.organisms) {
@@ -1220,7 +1230,7 @@ export class Simulation {
       sim.byId.set(o.id, o);
       const rec = sim.ancestry.get(o.id);
       if (rec && !rec.genome) rec.genome = o.genome;
-      if (sim.isLab) sim.labSpin.set(o.id, 0);
+      if (sim.isLab && !sim.labSpin.has(o.id)) sim.labSpin.set(o.id, 0);
     }
     return sim;
   }
