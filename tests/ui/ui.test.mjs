@@ -3,7 +3,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { chromium } from 'playwright-core';
 
 const PORT = 4179;
@@ -256,6 +256,36 @@ test('the best laboratory organism can be released into a new ecosystem', async 
     const b = [...document.querySelectorAll('.bstat')].find((e) => e.textContent.startsWith('Population'));
     return b && Number(b.querySelector('b').textContent) >= 92;
   }, null, { timeout: 10000 });
+});
+
+test('an exported experiment file imports back, and history exports as CSV', async () => {
+  await tip('Laboratory').click();
+  await page.getByRole('button', { name: 'Save & export', exact: true }).click();
+  const dl = page.waitForEvent('download');
+  await page.getByText('Export experiment').click();
+  const file = '/tmp/evolution-ui-export.json';
+  await (await dl).saveAs(file);
+  const saved = JSON.parse(readFileSync(file, 'utf8'));
+  assert.equal(saved.format, 'evolution-experiment');
+  assert.ok(saved.organisms.length > 0);
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByText('Import file').click();
+  await (await chooser).setFiles(file);
+  await page.locator('.toast', { hasText: 'Experiment imported' }).waitFor({ timeout: 15000 });
+  await page.locator('.topbar .live', { hasText: 'LIVE' }).waitFor({ timeout: 15000 });
+  await page.keyboard.press('Escape');
+  await tip('Observation').click();
+  const csvDl = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'CSV' }).first().click();
+  const csvFile = '/tmp/evolution-ui-history.csv';
+  await (await csvDl).saveAs(csvFile);
+  const lines = readFileSync(csvFile, 'utf8').trim().split('\n');
+  const head = lines[0].split(',');
+  assert.equal(head[0], 'time');
+  assert.ok(head.includes('population'));
+  assert.ok(lines.length >= 2);
+  for (const v of lines[lines.length - 1].split(',')) assert.ok(Number.isFinite(Number(v)), `CSV value ${v}`);
+  await page.keyboard.press('Escape');
 });
 
 test('no uncaught page errors occurred', () => {
