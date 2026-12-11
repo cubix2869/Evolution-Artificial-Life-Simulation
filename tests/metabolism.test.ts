@@ -112,6 +112,21 @@ describe('evolution', () => {
     expect(late).toBeGreaterThan(early);
   }, 120000);
 
+  it('the laboratory reseeds instead of stalling when every trial individual dies', () => {
+    for (const objective of ['distance', 'target'] as const) {
+      const s = getPreset('longwalk').build();
+      s.seed = 'reseed'; s.lab.populationSize = 6; s.lab.evalTime = 2; s.lab.objective = objective;
+      const sim = new Simulation(s);
+      run(sim, 1);
+      for (const o of sim.organisms.slice()) sim.kill(o, 'starvation', false);
+      expect(sim.organisms.length).toBe(0);
+      run(sim, 1.5);
+      expect(sim.organisms.length).toBe(objective === 'target' ? 12 : 6);
+      run(sim, 2);
+      expect(sim.labStats.length).toBeGreaterThanOrEqual(1);
+    }
+  });
+
   it('target trials run each genome twice from mirrored starts and score it on the mean', () => {
     const s = getPreset('longwalk').build();
     s.seed = 'pair';

@@ -1049,7 +1049,16 @@ export class Simulation {
       });
     }
     scored.sort((a, b) => b.fitness - a.fitness);
-    if (!scored.length) return;
+    if (!scored.length) {
+      // Every trial individual died (or was removed): rather than stall with an
+      // empty arena, run the generation again from fresh random genomes.
+      const archs = this.settings.architectures.length ? this.settings.architectures : ARCHITECTURES;
+      const genomes: Genome[] = [];
+      for (let k = 0; k < L.populationSize; k++) genomes.push(randomGenome(archs[k % archs.length], this.rng, this.ids));
+      this.log('system', 'Laboratory reseeded', 'no individual completed the trial');
+      this.placeLab(genomes, []);
+      return;
+    }
     const fits = scored.map((s) => s.fitness);
     const mean = fits.reduce((a, b) => a + b, 0) / fits.length;
     const median = fits[Math.floor(fits.length / 2)];

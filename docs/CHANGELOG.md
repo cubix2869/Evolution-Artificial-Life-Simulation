@@ -22,6 +22,7 @@ Measurements and the reasoning behind each change are in [STATUS.md](STATUS.md).
 - Accessibility: every icon button has a spoken name, keyboard focus is visible, tooltips appear on focus, notifications are announced, and reduced-motion is respected.
 - Phones: the camera fills an upright screen, and the top bar keeps the clock visible.
 - Fixed: after switching to a world of a different size (for example from an ecosystem to THE LONG WALK, or a custom world size), plants, carrion and overlays were drawn sheared across the map.
+- Fixed: if every individual in a Laboratory generation died or was removed during its trial, the laboratory stopped with an empty arena. It now starts the generation again from fresh random genomes and notes it in the timeline.
 - Tooltips are no longer hidden under open panels. Chart axes are tidier. Carnivores' mandibles show at every zoom level.
 
 ### Saves and performance
