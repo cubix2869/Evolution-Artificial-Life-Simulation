@@ -24,8 +24,8 @@ export const PHYS = {
   drag: 0.1,
   /** Angular resistance factor. */
   angDrag: 0.025,
-  velIterations: 6,
-  posIterations: 3,
+  velIterations: 4,
+  posIterations: 2,
   /** Motor torque scale (per unit of child mass x length). */
   torqueScale: 160,
   /** Kp = stiffness * kpScale * maxTorque. */
