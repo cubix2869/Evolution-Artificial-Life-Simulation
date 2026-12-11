@@ -138,12 +138,17 @@ export class Renderer {
     ctx.drawImage(L.ground, 0, 0, t.W, t.H);
     // vegetation & carrion (one pre-composited layer)
     ctx.drawImage(L.food, 0, 0, t.W, t.H);
-    // water and rocks (one pre-composited layer), then a slow procedural shimmer on the water
-    ctx.drawImage(L.top, 0, 0, t.W, t.H);
+    // water and rocks: one pre-composited bitmap when zoomed out; when zoomed in,
+    // water alone plus rocks drawn as vectors so their outlines stay sharp
+    const vectorRocks = cam.zoom >= 1.6 && !!L.rockPaths;
+    ctx.drawImage(vectorRocks ? L.waterSoft : L.top, 0, 0, t.W, t.H);
+    if (vectorRocks) this.drawRocks(L.rockPaths!);
     if (cam.zoom > 0.6) this.drawWaterShimmer(t.W, t.H);
     // fine grain at close zoom
     if (cam.zoom > 1.2) {
       const pat = this.grainPat ?? (this.grainPat = ctx.createPattern(L.grain, 'repeat'));
+      // keep the grain about one screen pixel per texel at any zoom (anchored to the world)
+      if (pat) pat.setTransform(new DOMMatrix().scale(1 / (cam.zoom * this.dpr)));
       if (pat) {
         ctx.save();
         ctx.globalAlpha = Math.min(1, (cam.zoom - 1.2) / 1.5);
@@ -174,6 +179,31 @@ export class Renderer {
     const light = this.client.cur?.hud.daylight ?? 1;
     const a = light < 0.98 ? Math.round((1 - light) * 0.42 * 100) / 100 : 0;
     if (this.shade && a !== this.shadeAlpha) { this.shadeAlpha = a; this.shade.style.opacity = String(a); }
+  }
+
+  private drawRocks(p: NonNullable<TerrainLayers['rockPaths']>) {
+    const ctx = this.ctx;
+    ctx.save();
+    // soft contact shadow: two offset fills instead of a (costly) blur filter
+    ctx.fillStyle = 'rgba(0,0,0,0.22)';
+    ctx.fill(p.shadow, 'nonzero');
+    ctx.save();
+    ctx.translate(-0.8, -1.2);
+    ctx.fill(p.shadow, 'nonzero');
+    ctx.restore();
+    ctx.fillStyle = '#1d2226';
+    ctx.fill(p.body, 'nonzero');
+    ctx.save();
+    ctx.clip(p.body, 'nonzero');
+    ctx.fillStyle = '#272d32';
+    ctx.fill(p.lit, 'nonzero');
+    ctx.fillStyle = 'rgba(70,80,88,0.14)';
+    ctx.fill(p.hi, 'nonzero');
+    ctx.restore();
+    ctx.strokeStyle = 'rgba(0,0,0,0.35)';
+    ctx.lineWidth = 1.2 / this.cam.zoom;
+    ctx.stroke(p.body);
+    ctx.restore();
   }
 
   private drawWaterShimmer(W: number, H: number) {

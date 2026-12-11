@@ -35,6 +35,10 @@ export class TerrainLayers {
   food: HTMLCanvasElement;
   /** Water and rocks composited into one layer, rebuilt only when either changes. */
   top: HTMLCanvasElement;
+  /** Water alone at the same resolution, for close zoom where rocks are drawn as vectors. */
+  waterSoft: HTMLCanvasElement;
+  /** Rock outlines as vector paths (world units), so rocks stay sharp when zoomed in. */
+  rockPaths: { shadow: Path2D; body: Path2D; lit: Path2D; hi: Path2D } | null = null;
   private topKey = '';
   scale: number;
   waterLevel = NaN;
@@ -53,6 +57,7 @@ export class TerrainLayers {
     this.grain = makeGrain();
     this.food = document.createElement('canvas');
     this.top = document.createElement('canvas');
+    this.waterSoft = document.createElement('canvas');
     for (const c of [this.veg, this.meat, this.overlay, this.food]) { c.width = t.GW; c.height = t.GH; }
     this.buildGround();
     this.buildWater(t.waterLevel);
@@ -77,13 +82,21 @@ export class TerrainLayers {
     const key = `${this.rockKey}|${this.waterLevel}`;
     if (key === this.topKey && this.top.width) return;
     this.topKey = key;
+    const ws = this.waterSoft;
+    ws.width = this.rocks.width; ws.height = this.rocks.height;
+    const wctx = ws.getContext('2d')!;
+    wctx.clearRect(0, 0, ws.width, ws.height);
+    wctx.imageSmoothingEnabled = true;
+    wctx.imageSmoothingQuality = 'high';
+    // a light blur smooths the shoreline, which is built from a coarse elevation grid
+    wctx.filter = `blur(${Math.max(1, ws.width / this.water.width * 0.3).toFixed(2)}px)`;
+    wctx.drawImage(this.water, 0, 0, ws.width, ws.height);
+    wctx.filter = 'none';
     const c = this.top;
     c.width = this.rocks.width; c.height = this.rocks.height;
     const ctx = c.getContext('2d')!;
     ctx.clearRect(0, 0, c.width, c.height);
-    ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(this.water, 0, 0, c.width, c.height);
+    ctx.drawImage(ws, 0, 0);
     ctx.drawImage(this.rocks, 0, 0);
   }
 
@@ -110,10 +123,18 @@ export class TerrainLayers {
         const fine = n1.fbm(wx * 0.03, wy * 0.03, 3);
         const micro = n2.noise(wx * 0.12, wy * 0.12);
         // base: very dark slate; moisture -> teal-olive, dry -> warm umber, cold -> blue-grey
-        let r = 13, g = 16, b = 18;
+        let r = 15, g = 19, b = 20;
         const lum = flat ? 0 : (e + 0.3) * 7;
         r += lum; g += lum; b += lum;
-        r += (1 - m) * 6 + Math.max(0, temp) * 4; g += m * 3 + f * 3; b += m * 3 + Math.max(0, -temp) * 6;
+        // hillshade: slopes facing the light (upper left) are brighter, so relief reads at a glance
+        if (!flat) {
+          const hx = bil(t.elev, t.GW, t.GH, gx + 1, gy) - bil(t.elev, t.GW, t.GH, gx - 1, gy);
+          const hy = bil(t.elev, t.GW, t.GH, gx, gy + 1) - bil(t.elev, t.GW, t.GH, gx, gy - 1);
+          const sh = Math.max(-11, Math.min(11, (hx + hy) * 95));
+          r += sh; g += sh; b += sh * 0.9;
+        }
+        // damp, fertile ground leans moss green; dry ground leans warm umber
+        r += (1 - m) * 8 + Math.max(0, temp) * 4; g += m * 5 + f * 5; b += m * 3 + Math.max(0, -temp) * 6;
         r += (res - 1) * 3; g += (res - 1) * 4;
         const tex = fine * 5 + micro * 2.2;
         r += tex; g += tex; b += tex;
@@ -133,25 +154,27 @@ export class TerrainLayers {
     if (Math.abs(level - this.waterLevel) < 0.004) return;
     this.waterLevel = level;
     const { t } = this;
-    const W = t.GW * 4, H = t.GH * 4;
+    const R = 8; // pixels per grid cell
+    const W = t.GW * R, H = t.GH * R;
     const c = this.water;
     c.width = W; c.height = H;
     const ctx = c.getContext('2d')!;
     const img = ctx.createImageData(W, H);
     const d = img.data;
     for (let py = 0; py < H; py++) for (let px = 0; px < W; px++) {
-      const gx = px / 4 - 0.5, gy = py / 4 - 0.5;
+      const gx = px / R - 0.5, gy = py / R - 0.5;
       const e = bil(t.elev, t.GW, t.GH, gx, gy);
       const depth = level - e;
       const i = (py * W + px) * 4;
       if (depth < -0.02) { d[i + 3] = 0; continue; }
-      const a = smooth(-0.02, 0.01, depth);
+      const a = smooth(-0.008, 0.004, depth);
       const deep = smooth(0, 0.25, depth);
       // #396778 water, darker with depth
-      d[i] = 57 - deep * 30; d[i + 1] = 103 - deep * 50; d[i + 2] = 120 - deep * 50;
+      d[i] = 52 - deep * 30; d[i + 1] = 104 - deep * 52; d[i + 2] = 124 - deep * 48;
       d[i + 3] = (0.35 + 0.45 * deep) * 255 * a;
-      // shoreline highlight
-      if (depth > -0.005 && depth < 0.012) { d[i] += 30; d[i + 1] += 40; d[i + 2] += 40; d[i + 3] = Math.max(d[i + 3], 120); }
+      // shallow margin: a soft, lighter band that fades out over the first stretch of water
+      const rim = 1 - smooth(0, 0.028, depth);
+      if (rim > 0) { d[i] += 26 * rim; d[i + 1] += 40 * rim; d[i + 2] += 36 * rim; d[i + 3] = Math.max(d[i + 3], 120 * rim * a); }
     }
     ctx.putImageData(img, 0, 0);
   }
@@ -188,8 +211,9 @@ export class TerrainLayers {
       }
       return p;
     };
-    if (!cells.length) return;
+    if (!cells.length) { this.rockPaths = null; return; }
     const body = blobPath(0, 0, 1);
+    this.rockPaths = { shadow: blobPath(2.5, 4, 1.02), body, lit: blobPath(-2.5, -3, 0.82), hi: blobPath(-4, -5, 0.45) };
     // soft contact shadow
     ctx.save();
     ctx.filter = 'blur(3px)';
@@ -218,8 +242,8 @@ export class TerrainLayers {
     const { GW, GH } = this.t;
     paint(this.veg, GW, GH, (i, d) => {
       const v = f.R[i] / 255;
-      // pale desaturated olive-green, alpha by biomass
-      d[0] = 96 + v * 30; d[1] = 112 + v * 36; d[2] = 80 + v * 8; d[3] = Math.min(255, Math.pow(v, 0.85) * 120);
+      // soft moss green, brighter and more opaque where biomass is dense
+      d[0] = 92 + v * 40; d[1] = 128 + v * 62; d[2] = 82 + v * 14; d[3] = Math.min(255, Math.pow(v, 0.75) * 150);
     });
     paint(this.meat, GW, GH, (i, d) => {
       const v = f.M[i] / 255;
