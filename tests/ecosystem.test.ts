@@ -187,6 +187,24 @@ describe('storage bounds', () => {
   }, 120000);
 });
 
+describe('immigration floor', () => {
+  it('adds one logged immigrant every 2 s while the population is below the floor, and none when it is off', () => {
+    for (const floor of [10, 0]) {
+      const st = small('immig'); st.immigration = floor;
+      const sim = new Simulation(st);
+      for (const o of sim.organisms.slice(3)) sim.kill(o, 'starvation', false);
+      run(sim, 7);
+      const logged = sim.timeline.filter((e) => e.label === 'Immigrant introduced').length;
+      if (floor) {
+        expect(logged).toBe(3);
+        expect(sim.organisms.length).toBeLessThan(floor);
+      } else {
+        expect(logged).toBe(0);
+      }
+    }
+  });
+});
+
 describe('save completeness', () => {
   // Any per-organism state that influences the next step must survive a save.
   // Per-step scratch buffers (recomputed before use) are exempt.
