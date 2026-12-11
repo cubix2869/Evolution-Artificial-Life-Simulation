@@ -42,6 +42,11 @@ function Lineage() {
   const ref = useRef<HTMLCanvasElement>(null);
   const layoutRef = useRef<{ id: number; x: number; y: number }[]>([]);
   const target = selectedId;
+  // with nothing selected, open on a notable living lineage rather than an empty panel
+  useEffect(() => {
+    if (useStore.getState().selectedId) return;
+    client().request<{ id: number; reason: string } | null>({ type: 'interestTarget' }).then((t) => { if (t && !useStore.getState().selectedId) select(t.id); });
+  }, []);
 
   useEffect(() => {
     if (!target) { setData(null); return; }
