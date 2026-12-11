@@ -211,7 +211,8 @@ export function BottomBar() {
         ))}
       </div>
       {overlay === 'ecological' && (
-        <select value={eco} onChange={(e) => set({ ecoField: e.target.value as never })} style={{ height: 24, fontSize: 11.5 }}>
+        // floats above the bar so it never pushes the bar's buttons off-screen
+        <select className="eco-field" value={eco} onChange={(e) => set({ ecoField: e.target.value as never })} title="Field shown by the ecological overlay">
           <option value="plant">Plant density</option>
           <option value="temperature">Temperature</option>
           <option value="toxicity">Toxicity</option>
