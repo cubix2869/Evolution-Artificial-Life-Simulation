@@ -28,6 +28,7 @@ Last updated: 2026-12-11. Section numbers refer to the EVOLUTION master specific
 - Evolutionary history: family tree (collapse, filter, silhouettes), cluster tree, morphological record and trait history.
 - Hall of specimens (bookmarks persist across experiments), a genome editor that marks organisms as engineered, help with model notes, onboarding, observation mode, and a diagnostics overlay.
 - Eight overlays: natural, energy, genetic, physical, ecological (with a field selector), neural, lineage and trail.
+- Accessibility: every icon-only button has a spoken name (and pressed or expanded state for toggles), tooltips also appear on keyboard focus, focused buttons get a visible outline, panels are labelled regions, notifications are announced politely to screen readers, and with the system's reduced-motion setting the camera jumps instead of gliding and CSS transitions are switched off. A browser test fails if any icon-only button lacks a name.
 
 **Persistence (§29)**
 - IndexedDB saves, gzip-compressed where the browser supports it. There are at most 12 saves; the oldest autosaves are evicted first, and autosave runs every 90 s.
