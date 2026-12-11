@@ -31,6 +31,7 @@ export class Renderer {
   selectedSegs: InterpSeg[] = [];
   selectedRoot: { x: number; y: number; a: number } | null = null;
   private lastFieldsVer: unknown = null;
+  private lastFieldsVerId = 0;
   private lastOverlayKey = '';
   private time = 0;
   /** Camera intro sequence override. */
@@ -85,6 +86,7 @@ export class Renderer {
     const st = useStore.getState();
     if (f && f !== this.lastFieldsVer) {
       this.lastFieldsVer = f;
+      this.lastFieldsVerId++;
       this.layers.updateFields(f);
       if (st.overlay === 'ecological') this.layers.updateOverlay(st.ecoField, f);
       this.lastOverlayKey = st.ecoField;
@@ -141,6 +143,8 @@ export class Renderer {
     ctx.drawImage(L.ground, 0, 0, t.W, t.H);
     // vegetation & carrion (one pre-composited layer)
     ctx.drawImage(L.food, 0, 0, t.W, t.H);
+    // close up, plant cover resolves into small tufts, as dense as the biomass under them
+    if (cam.zoom >= 1.4) this.drawTufts(L, Math.min(1, (cam.zoom - 1.4) / 0.8));
     // water and rocks: one pre-composited bitmap when zoomed out; when zoomed in,
     // water alone plus rocks drawn as vectors so their outlines stay sharp
     const vectorRocks = cam.zoom >= 1.6 && !!L.rockPaths;
@@ -182,6 +186,67 @@ export class Renderer {
     const light = this.client.cur?.hud.daylight ?? 1;
     const a = light < 0.98 ? Math.round((1 - light) * 0.42 * 100) / 100 : 0;
     if (this.shade && a !== this.shadeAlpha) { this.shadeAlpha = a; this.shade.style.opacity = String(a); }
+  }
+
+  private tuftTile: HTMLCanvasElement | null = null;
+  private tuftMask: HTMLCanvasElement | null = null;
+  private tuftPat: CanvasPattern | null = null;
+
+  /** Plant tufts: a tiled texture of small blades, masked by the vegetation layer's density. */
+  private drawTufts(L: TerrainLayers, fade: number) {
+    const ctx = this.ctx;
+    if (!this.tuftTile) {
+      const c = document.createElement('canvas');
+      c.width = c.height = 256;
+      const g = c.getContext('2d')!;
+      let seed = 7;
+      const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+      g.lineCap = 'round';
+      for (let k = 0; k < 420; k++) {
+        const x = rnd() * 256, y = rnd() * 256, a = -Math.PI / 2 + (rnd() - 0.5) * 1.4, len = 3 + rnd() * 6;
+        const l = 52 + rnd() * 22;
+        g.strokeStyle = `hsla(${92 + rnd() * 28},${32 + rnd() * 18}%,${l}%,${0.35 + rnd() * 0.4})`;
+        g.lineWidth = 0.8 + rnd() * 1.1;
+        g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + Math.cos(a + 0.4) * len * 0.5, y + Math.sin(a + 0.4) * len * 0.5, x + Math.cos(a) * len, y + Math.sin(a) * len); g.stroke();
+      }
+      this.tuftTile = c;
+    }
+    // the mask is built at half resolution: tufts are soft detail, and this quarters its cost
+    const W = Math.ceil(this.canvas.width / 2), H = Math.ceil(this.canvas.height / 2);
+    if (!this.tuftMask) this.tuftMask = document.createElement('canvas');
+    const m = this.tuftMask;
+    if (m.width !== W || m.height !== H) { m.width = W; m.height = H; this.tuftPat = null; }
+    const tr = ctx.getTransform();
+    const key = `${tr.a.toFixed(4)}|${tr.e.toFixed(1)}|${tr.f.toFixed(1)}|${W}x${H}|${this.lastFieldsVerId}`;
+    if (key !== this.tuftKey) {
+      this.tuftKey = key;
+      this.buildTuftMask(L, m, W, H, tr);
+    }
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = fade;
+    ctx.drawImage(m, 0, 0, this.canvas.width, this.canvas.height);
+    ctx.restore();
+  }
+
+  private tuftKey = '';
+  private buildTuftMask(L: TerrainLayers, m: HTMLCanvasElement, W: number, H: number, tr: DOMMatrix) {
+    const cam = this.cam, t = L.t;
+    const mc = m.getContext('2d')!;
+    mc.setTransform(1, 0, 0, 1, 0, 0);
+    mc.globalCompositeOperation = 'source-over';
+    mc.clearRect(0, 0, W, H);
+    mc.setTransform(tr.a / 2, tr.b / 2, tr.c / 2, tr.d / 2, tr.e / 2, tr.f / 2);
+    const pat = this.tuftPat ?? (this.tuftPat = mc.createPattern(this.tuftTile!, 'repeat'));
+    if (!pat) return;
+    pat.setTransform(new DOMMatrix().scale(0.35)); // a 256-px tile covers about 90 world units (pattern space is world units)
+    const b = cam.bounds(0);
+    const x0 = Math.max(0, b.x0), y0 = Math.max(0, b.y0), x1 = Math.min(t.W, b.x1), y1 = Math.min(t.H, b.y1);
+    mc.fillStyle = pat;
+    mc.fillRect(x0, y0, x1 - x0, y1 - y0);
+    mc.globalCompositeOperation = 'destination-in';
+    mc.imageSmoothingEnabled = true;
+    mc.drawImage(L.veg, 0, 0, t.W, t.H);
   }
 
   private drawRocks(p: NonNullable<TerrainLayers['rockPaths']>) {

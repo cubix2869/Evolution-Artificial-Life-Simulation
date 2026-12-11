@@ -18,7 +18,7 @@ Measurements and the reasoning behind each change are in [STATUS.md](STATUS.md).
 
 ### Interface
 - **Smoother drawing.** Filling a high-DPI screen was the main cost of each frame. Terrain layers are pre-combined (plants with carrion, water with rocks), the vignette and night shading are CSS layers, and the render resolution adapts automatically when frames run slow (never below screen resolution on high-DPI displays). In headless Chrome with software rendering at a 2× pixel ratio, frames went from about 4 to 34–38 per second; at MAX simulation speed the view holds 60.
-- **A prettier world.** Hillshaded relief, moss-green damp ground and visible plant cover, smooth shorelines with a soft shallow margin, rocks drawn as sharp vectors when zoomed in, and grain that stays fine at any zoom. The interface eases in after the intro.
+- **A prettier world.** Hillshaded relief, moss-green damp ground and visible plant cover, smooth shorelines with a soft shallow margin, rocks drawn as sharp vectors when zoomed in, grass tufts across plant cover when zoomed in, and grain that stays fine at any zoom. The interface eases in after the intro.
 - **Easier to understand.** Controls & model notes opens with a guide to every tool, panel and view; each coloured view shows a small key explaining its colours; tooltips describe what things do in plain language; a one-time "Getting around" card appears after the intro; and Evolutionary history opens on a notable living lineage instead of an empty panel.
 - Branch comparison (Observation) now shows the body-plan chart for both runs and lists the rule switches (limb feathering, developmental growth, rhythmic motor control) side by side.
 - Revisitable moments survive page reloads.
