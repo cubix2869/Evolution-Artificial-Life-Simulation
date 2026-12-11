@@ -187,6 +187,36 @@ describe('storage bounds', () => {
   }, 120000);
 });
 
+describe('environmental events', () => {
+  const sum = (a: ArrayLike<number>) => { let t = 0; for (let i = 0; i < a.length; i++) t += a[i]; return t; };
+  const types = ['drought', 'heatwave', 'coldsnap', 'bloom', 'toxic', 'flood', 'obstacle', 'fragmentation', 'depletion'] as const;
+  it('each of the nine events changes the world as described and the run stays finite', () => {
+    const base = new Simulation(small('events'));
+    run(base, 40);
+    const bw = base.world as any;
+    for (const type of types) {
+      const sim = new Simulation(small('events'));
+      const w = sim.world as any;
+      const cx = w.W / 2, cy = w.H / 2, ci = w.idx(cx, cy);
+      const R0 = sum(w.R), rock0 = sum(w.rock);
+      sim.triggerEvent(type, cx, cy);
+      if (type === 'bloom') expect(sum(w.R)).toBeGreaterThan(R0);
+      if (type === 'toxic') expect(w.tox[ci]).toBeGreaterThan(0.85);
+      if (type === 'depletion') expect(sum(w.R)).toBeLessThanOrEqual(R0 * 0.15 * (1 + 1e-5));
+      if (type === 'obstacle' || type === 'fragmentation') expect(sum(w.rock)).toBeGreaterThan(rock0);
+      expect(sim.interventions.some((e) => e.kind.startsWith('Event: '))).toBe(true);
+      run(sim, 40);
+      if (type === 'heatwave') expect(w.globalTempOff).toBeGreaterThan(bw.globalTempOff + 0.5);
+      if (type === 'coldsnap') expect(w.globalTempOff).toBeLessThan(bw.globalTempOff - 0.5);
+      if (type === 'drought') { expect(w.moistMul).toBeLessThan(bw.moistMul * 0.5); expect(w.waterLevel).toBeLessThan(bw.waterLevel - 0.1); }
+      if (type === 'flood') expect(w.waterLevel).toBeGreaterThan(bw.waterLevel + 0.1);
+      for (const o of sim.organisms) for (let k = 0; k < o.body.n; k++) {
+        expect(Number.isFinite(o.body.x[k]) && Number.isFinite(o.body.y[k])).toBe(true);
+      }
+    }
+  }, 120000);
+});
+
 describe('immigration floor', () => {
   it('adds one logged immigrant every 2 s while the population is below the floor, and none when it is off', () => {
     for (const floor of [10, 0]) {
