@@ -71,7 +71,7 @@ These were measured in Node on the development container. A desktop browser work
 | 160 | 1.9 | ~9× | 4.7 MB | — |
 | 320 (ceiling) | 1.4–1.8 | ~9–12× | 6.2 MB | 2.5 MB |
 
-In headless Chrome with software GL, the app reached about 4–5× at 320 organisms, and the HUD reported the shortfall. Physics (contacts plus joint solving) is about 60% of step time, and sensing plus neural is about 15%.
+In headless Chrome with software GL, the app reached about 4–5× at 320 organisms, and the HUD reported the shortfall. Drawing is limited mainly by filling the screen: in the same software renderer at a 2× pixel ratio the view managed about 4 frames per second before the terrain layers were pre-combined, the vignette and night shading moved to CSS and the render resolution made adaptive, and 34–38 after (60 at MAX simulation speed at a 1× ratio). Script work per frame (drawing organisms) is about 5% of main-thread time. Physics (contacts plus joint solving) is about 60% of step time, and sensing plus neural is about 15%.
 
 A long run of GENESIS (seed `probe-1`, 900 simulated seconds) produced real consumer–resource cycles. The population rose to the ceiling, grazed plant biomass down from 260k to 40k, crashed to about 106, recovered, and repeated. Generation 15 was reached and mean swimming speed rose from 3.4 to 5.0. Clusters fell from 8 to 1 as one lineage swept.
 
