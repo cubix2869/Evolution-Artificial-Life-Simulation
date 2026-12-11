@@ -138,6 +138,7 @@ export class Simulation {
   private labSpin = new Map<number, number>();
   private nbBuf: Organism[] = [];
   private nbOut: Neighbor[] = [];
+  private nbPool: Neighbor[] = [];
   /** Accumulated mechanical energy per organism since the last neural tick. */
 
   constructor(settings: SimSettings, opts: { empty?: boolean } = {}) {
@@ -351,12 +352,17 @@ export class Simulation {
 
   neighbors(x: number, y: number, r: number, self: Organism): Neighbor[] {
     const cands = this.hash.query(x, y, r, this.nbBuf);
-    const out = this.nbOut;
+    const out = this.nbOut, pool = this.nbPool;
     out.length = 0;
     for (const o of cands) {
       if (o === self) continue;
       const d = Math.hypot(o.x - x, o.y - y);
-      if (d <= r) out.push({ org: o, dist: d });
+      if (d <= r) {
+        // reuse entry objects: the returned list is only valid until the next call
+        let e = pool[out.length];
+        if (!e) { e = { org: o, dist: d }; pool.push(e); } else { e.org = o; e.dist = d; }
+        out.push(e);
+      }
     }
     return out;
   }
@@ -376,7 +382,7 @@ export class Simulation {
       for (let i = 0; i < b.n; i++) { cx += b.x[i]; cy += b.y[i]; }
       cx /= b.n; cy /= b.n;
       let cr = 0;
-      for (let i = 0; i < b.n; i++) { const r = Math.hypot(b.x[i] - cx, b.y[i] - cy) + b.len[i] * 0.5 + b.rad[i]; if (r > cr) cr = r; }
+      for (let i = 0; i < b.n; i++) { const dx = b.x[i] - cx, dy = b.y[i] - cy; const r = Math.sqrt(dx * dx + dy * dy) + b.len[i] * 0.5 + b.rad[i]; if (r > cr) cr = r; }
       o.bcx = cx; o.bcy = cy; o.bcr = cr + 1; // +1: positions shift slightly while contacts resolve
     }
     this.maxExt = maxExt;
@@ -505,13 +511,29 @@ export class Simulation {
         for (let x = Math.max(0, gx - 2); x <= Math.min(GW - 1, gx + 2); x++) m[y * GW + x] = 1;
     }
     this.rockNear = m;
+    // per cell, a lower bound on the distance from any point in the cell to the
+    // nearest rock centre (searched 3 cells out; capped beyond that)
+    const dist = new Float32Array(GW * GH).fill(3 * CELL);
+    for (let gy = 0; gy < GH; gy++) for (let gx = 0; gx < GW; gx++) {
+      if (!w.rock[gy * GW + gx]) continue;
+      const rx = (gx + 0.5) * CELL, ry = (gy + 0.5) * CELL;
+      for (let y = Math.max(0, gy - 3); y <= Math.min(GH - 1, gy + 3); y++)
+        for (let x = Math.max(0, gx - 3); x <= Math.min(GW - 1, gx + 3); x++) {
+          const ddx = Math.max(0, x * CELL - rx, rx - (x + 1) * CELL);
+          const ddy = Math.max(0, y * CELL - ry, ry - (y + 1) * CELL);
+          const d = Math.sqrt(ddx * ddx + ddy * ddy) - 1e-3;
+          if (d < dist[y * GW + x]) dist[y * GW + x] = d;
+        }
+    }
+    this.rockDist = dist;
   }
+  private rockDist: Float32Array = new Float32Array(0);
 
   private resolveStatic() {
     const w = this.world;
     const W = w.W, H = w.H;
     this.updateRockNear();
-    const near = this.rockNear;
+    const near = this.rockNear, rockDist = this.rockDist;
     const margin = 24;
     for (const o of this.organisms) {
       const b = o.body;
@@ -540,7 +562,7 @@ export class Simulation {
           // rocks (each rock cell is a circle); skip samples with no rock within reach
           const sgx = Math.floor(px / CELL), sgy = Math.floor(py / CELL);
           const inGrid = sgx >= 0 && sgy >= 0 && sgx < w.GW && sgy < w.GH;
-          if (inGrid && !near[sgy * w.GW + sgx]) {
+          if (inGrid && (!near[sgy * w.GW + sgx] || (pushX === 0 && pushY === 0 && rockDist[sgy * w.GW + sgx] >= r + ROCK_RADIUS))) {
             if (pushX !== 0 || pushY !== 0) {
               b.x[i] += pushX; b.y[i] += pushY;
               const pl = Math.hypot(pushX, pushY);

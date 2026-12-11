@@ -42,6 +42,9 @@ export const CAUSE_LABEL: Record<DeathCause, string> = {
   age: 'Age-related mortality',
 };
 
+/** Brain inputs written by sense(), in the order of the numeric slots used there. */
+const SENSE_LABELS = ['energy', 'health', 'age', 'speed', 'spin', 'oscA', 'oscB', 'foodR', 'foodC', 'foodL', 'orgR', 'orgC', 'orgL', 'kin', 'size', 'chemL', 'chemR', 'scent', 'temp', 'terrain', 'toxin', 'touchH', 'touchB', 'light'];
+
 export interface Neighbor {
   org: Organism;
   dist: number;
@@ -57,6 +60,8 @@ export class Organism {
   genome: Genome;
   body: Body;
   brain: Brain;
+  /** Brain input index for each SENSE_LABELS entry (-1: input not present). */
+  senseIdx: Int16Array;
   energy: number;
   Emax: number;
   health = 1;
@@ -118,6 +123,7 @@ export class Organism {
     this.body = new Body(genome, x, y, angle, scale);
     this.growth = scale;
     this.brain = new Brain(genome.brain);
+    this.senseIdx = Int16Array.from(SENSE_LABELS, (l) => this.brain.inIndex.get(l) ?? -1);
     this.mass = this.body.totalMass;
     this.mass75 = Math.pow(this.mass, 0.75);
     this.Emax = genome.bio.storage * ENERGY.storagePerMass * this.mass;
@@ -153,20 +159,21 @@ export class Organism {
     const br = this.brain;
     const inp = br.input;
     const b = this.body;
-    const set = (label: string, v: number) => { const i = br.inIndex.get(label); if (i !== undefined) inp[i] = v; };
+    const si = this.senseIdx;
+    const set = (k: number, v: number) => { const i = si[k]; if (i >= 0) inp[i] = v; };
     const hx = b.x[0], hy = b.y[0], ha = b.a[0];
     const c = Math.cos(ha), s = Math.sin(ha);
     this.phase += TAU * g.oscFreq * dt;
     if (this.phase > TAU * 1000) this.phase -= TAU * 1000;
 
-    set('energy', (this.energy / this.Emax) * 2 - 1);
-    set('health', this.health * 2 - 1);
-    set('age', clamp(this.age / g.lifespan, 0, 1.5) - 0.5);
+    set(0 /* energy */, (this.energy / this.Emax) * 2 - 1);
+    set(1 /* health */, this.health * 2 - 1);
+    set(2 /* age */, clamp(this.age / g.lifespan, 0, 1.5) - 0.5);
     const vt = b.vx[0] * c + b.vy[0] * s;
-    set('speed', Math.tanh(vt / 12));
-    set('spin', Math.tanh(b.w[0] / 3));
-    set('oscA', Math.sin(this.phase));
-    set('oscB', Math.cos(this.phase));
+    set(3 /* speed */, Math.tanh(vt / 12));
+    set(4 /* spin */, Math.tanh(b.w[0] / 3));
+    set(5 /* oscA */, Math.sin(this.phase));
+    set(6 /* oscB */, Math.cos(this.phase));
 
     const light = world.daylight();
     const range = g.sensorRange * (0.55 + 0.45 * light);
@@ -191,7 +198,7 @@ export class Organism {
       food[k] = clamp(best * 1.6, 0, 1) * 2 - 1;
     }
     // sector order: k=0 is to the right? angle ha - fov/3 is clockwise in screen coords (y down) => right
-    set('foodR', food[0]); set('foodC', food[1]); set('foodL', food[2]);
+    set(7 /* foodR */, food[0]); set(8 /* foodC */, food[1]); set(9 /* foodL */, food[2]);
 
     // --- vision: organisms
     const org = [0, 0, 0];
@@ -223,8 +230,8 @@ export class Organism {
       }
       size = Math.tanh(Math.log(nearest.mass / this.mass));
     }
-    set('orgR', org[0] * 2 - 1); set('orgC', org[1] * 2 - 1); set('orgL', org[2] * 2 - 1);
-    set('kin', kin); set('size', size);
+    set(10 /* orgR */, org[0] * 2 - 1); set(11 /* orgC */, org[1] * 2 - 1); set(12 /* orgL */, org[2] * 2 - 1);
+    set(13 /* kin */, kin); set(14 /* size */, size);
 
     // --- chemical sensing: antennae left/right of the head
     const off = b.rad[0] + 5;
@@ -234,20 +241,20 @@ export class Organism {
     const conc = (x: number, y: number) => (world.sample(world.R, x, y) * plantW + world.sample(world.M, x, y) * meatW) / KMAX;
     const c0 = conc(hx, hy);
     const gain = 6 * g.chemSense;
-    set('chemL', Math.tanh((conc(lx, ly) - c0) * gain * 4 + c0 * gain * 0.2));
-    set('chemR', Math.tanh((conc(rx, ry) - c0) * gain * 4 + c0 * gain * 0.2));
-    set('scent', Math.tanh(world.sample(world.scent, hx, hy) * 2 * g.chemSense));
+    set(15 /* chemL */, Math.tanh((conc(lx, ly) - c0) * gain * 4 + c0 * gain * 0.2));
+    set(16 /* chemR */, Math.tanh((conc(rx, ry) - c0) * gain * 4 + c0 * gain * 0.2));
+    set(17 /* scent */, Math.tanh(world.sample(world.scent, hx, hy) * 2 * g.chemSense));
 
     const ci = world.idx(hx, hy);
     const temp = world.temperatureAt(ci);
-    set('temp', clamp((temp - g.tempOpt) / (g.tempTol * 2), -1, 1));
-    set('terrain', clamp(world.resistanceAt(hx, hy) - 1, -1, 1));
-    set('toxin', world.tox[ci] * 2 - 1);
-    set('touchH', Math.tanh(b.touch[0] * 0.5));
+    set(18 /* temp */, clamp((temp - g.tempOpt) / (g.tempTol * 2), -1, 1));
+    set(19 /* terrain */, clamp(world.resistanceAt(hx, hy) - 1, -1, 1));
+    set(20 /* toxin */, world.tox[ci] * 2 - 1);
+    set(21 /* touchH */, Math.tanh(b.touch[0] * 0.5));
     let tb = 0;
     for (let i = 1; i < b.n; i++) tb += b.touch[i];
-    set('touchB', Math.tanh(tb * 0.3));
-    set('light', light * 2 - 1);
+    set(22 /* touchB */, Math.tanh(tb * 0.3));
+    set(23 /* light */, light * 2 - 1);
 
     for (let j = 0; j < this.jointIn.length; j++) {
       const ii = this.jointIn[j];
