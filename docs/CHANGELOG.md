@@ -16,6 +16,7 @@ Measurements and the reasoning behind each change are in [STATUS.md](STATUS.md).
 - **Winter fixes:** FROST and SCARCITY could starve down to the immigration floor in their first winter, which earlier 10-minute checks never reached. Founders' preferred temperature now follows the world's climate, and both presets were retuned. FROST also regrows plants faster now (two of thirteen seeds had fallen to about 10 organisms). Every preset now gets through a full winter without immigrants (checked over 1,300 s on 4–13 seeds per preset).
 
 ### Interface
+- Branch comparison (Observation) now shows the body-plan chart for both runs and lists the rule switches (limb feathering, developmental growth, rhythmic motor control) side by side.
 - Revisitable moments survive page reloads.
 - Accessibility: every icon button has a spoken name, keyboard focus is visible, tooltips appear on focus, notifications are announced, and reduced-motion is respected.
 - Phones: the camera fills an upright screen, and the top bar keeps the clock visible.
