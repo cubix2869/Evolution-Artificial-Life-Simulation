@@ -6,6 +6,9 @@ import { TerrainLayers } from './terrain';
 
 const TAU = Math.PI * 2;
 
+/** Lowest render pixel ratio the automatic quality may use: CSS resolution on high-DPI screens, a little below it otherwise. */
+const minDpr = (native: number) => (native >= 1.5 ? 1 : native * 0.85);
+
 export interface InterpSeg { x: number; y: number; a: number; len: number; rad: number; torque: number; touch: number }
 
 export interface ToolCursor { x: number; y: number; radius: number; kind: string; drag?: { x0: number; y0: number; x1: number; y1: number } | null; measure?: { x0: number; y0: number; x1: number; y1: number } | null }
@@ -59,7 +62,7 @@ export class Renderer {
   resize(w: number, h: number) {
     this.cssW = w; this.cssH = h;
     const native = Math.min(2, window.devicePixelRatio || 1);
-    this.dpr = Math.max(Math.min(native, 0.75), native * this.quality);
+    this.dpr = Math.max(minDpr(native), native * this.quality);
     this.canvas.width = Math.round(w * this.dpr);
     this.canvas.height = Math.round(h * this.dpr);
     this.canvas.style.width = w + 'px';
@@ -101,7 +104,7 @@ export class Renderer {
     this.frameEma += (dt * 1000 - this.frameEma) * 0.08;
     if (this.frameEma > 24) { this.slowFor += dt; this.fastFor = 0; } else if (this.frameEma < 17.5) { this.fastFor += dt; this.slowFor = 0; } else { this.slowFor = 0; this.fastFor = 0; }
     const native = Math.min(2, window.devicePixelRatio || 1);
-    const floor = Math.min(1, 0.75 / native);
+    const floor = minDpr(native) / native;
     if (this.slowFor > 1.2 && this.quality > floor + 1e-3) {
       this.quality = Math.max(floor, this.quality * 0.8);
       this.slowFor = 0; this.frameEma = 18;
