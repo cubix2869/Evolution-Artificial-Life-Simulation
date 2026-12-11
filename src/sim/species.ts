@@ -39,7 +39,7 @@ export class SpeciesRegistry {
   list: SpeciesRecord[] = [];
   byId = new Map<number, SpeciesRecord>();
   nextId = 1;
-  threshold = 0.42;
+  threshold = 0.3;
 
   name(id: number, parent: SpeciesRecord | null): string {
     // descendants of a species share its root name (reads as a genus-like label)

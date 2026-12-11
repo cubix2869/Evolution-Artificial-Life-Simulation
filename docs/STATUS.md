@@ -45,7 +45,7 @@ Last updated: 2026-12-11. Section numbers refer to the EVOLUTION master specific
 - **Persistence:** save and load continue bit for bit identically for 10 simulated seconds; non-experiment and newer-version files are rejected; eviction keeps at most 12 saves (oldest autosaves first); a save stays bounded in size.
 - **Engine:** no NaN state, determinism for a given seed, energy never above capacity, lab generations advance, plant biomass stays within carrying capacity, history compaction stays bounded.
 
-**Preset runs** (headless, 300–900 simulated seconds): GENESIS, FROST and SCARCITY all sustain themselves without relying on immigration. SCARCITY was retuned after it collapsed to the immigration floor; it now goes through a hard bottleneck (about 17 organisms) and recovers.
+**Preset runs** (headless, 300–900 simulated seconds): GENESIS, FROST, SCARCITY, THE DIVIDE, ARCHIPELAGO and AFTERMATH all sustain themselves without relying on immigration. SCARCITY was retuned after it collapsed to the immigration floor; it now goes through a hard bottleneck (about 17 organisms) and recovers. ARCHIPELAGO was retuned after its boom-and-bust cycles hit the floor; it now cycles between about 75 and 320. AFTERMATH survives its scheduled drought.
 
 **Verified manually in a headless browser** (`scripts/shot.mjs`, `scripts/tour.mjs`): the intro, onboarding, inspector tabs, every panel, the events popover, the ecological overlay, the experiment picker, and lab mode. No console errors were logged.
 
@@ -65,7 +65,7 @@ A long run of GENESIS (seed `probe-1`, 900 simulated seconds) produced real cons
 
 ## Partially implemented
 
-- **Species diversity over long runs:** competitive sweeps often reduce GENESIS to one or two clusters within about 15 minutes. New clusters do arise through mutation, but slowly. Tuning the species threshold, or adding niche differentiation such as stronger temperature specialisation, would help.
+- **Species diversity over long runs:** competitive sweeps still often leave one dominant lineage after about 10 minutes. The cluster threshold was lowered from 0.42 to 0.30 after measuring that drift from a cluster representative stays below 0.39 for the first 600 s. New clusters now form during a run (three in the first 600 s of GENESIS seed `probe-1`, including a split from the dominant lineage), but niche differentiation such as stronger temperature specialisation would help keep several lineages coexisting.
 - **Chemical communication:** organisms emit a signal that diffuses as scent and can be sensed, but no experiment shows evolved signalling behaviour yet.
 - **Sexual reproduction** works and is tested for validity, but it is off by default and has not been studied over long runs.
 - **Mobile and touch:** pinch zoom and pan work, but the layout is designed for desktop and is cramped on phones.
@@ -79,7 +79,7 @@ A long run of GENESIS (seed `probe-1`, 900 simulated seconds) produced real cons
 
 ## Remaining work
 
-1. Improve long-run species diversity, for example with niche partitioning, speciation-friendly thresholds or spatial isolation in GENESIS.
+1. Improve long-run coexistence of lineages, for example with niche partitioning or spatial isolation in GENESIS.
 2. Optimise physics further: SIMD-friendly segment arrays and fewer solver iterations for small bodies, aiming for 10× at 320 organisms.
 3. Optional appendix features not started: ecosystem sound, replay, developmental morphology and counterfactual branching (forking from a save covers part of this). A dedicated limb-duplication mutation would also help morphological innovation.
 4. Automated UI tests with Playwright for controls, shortcuts and error states.

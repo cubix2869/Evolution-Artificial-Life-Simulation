@@ -84,7 +84,7 @@ export function defaultSettings(): SimSettings {
     sexual: false,
     predation: true,
     plasticity: false,
-    speciesThreshold: 0.42,
+    speciesThreshold: 0.3,
     lab: { ...baseLab },
     scheduledEvents: [],
   };
