@@ -1,0 +1,33 @@
+# Changelog
+
+Measurements and the reasoning behind each change are in [STATUS.md](STATUS.md).
+
+## 2026-12-11
+
+### Ecology and evolution
+- **Body plans coexist.** Limbs feather on the return stroke (oar feathering), so limbed bodies can row. Before this, only worm-like undulation swam well and vermiforms replaced every other body plan within ten minutes in every run. Now 2–4 plans are usually still alive at 15 minutes, and which plan does best changes from seed to seed. Laboratory → Conditions → Limb feathering turns it off for comparison.
+- **New chart:** population by founding body plan (Observation → Species).
+- **Predation that lasts:** every body plan gets an omnivorous ancestor, bites reach prey at the mouth, and bites are stronger. Carnivores now last 10–15 minutes at least, and on some seeds the full hour.
+- **Climate drift** (GENESIS uses 0.5): slow warming and cooling cycles and recurring dry eras, so long runs keep changing.
+- **Developmental growth** (opt-in): offspring are born small, with limb buds that grow out as they develop.
+- **Limb duplication:** a rare mutation that copies a whole limb together with its motor wiring.
+- **Winter fixes:** FROST and SCARCITY could starve down to the immigration floor in their first winter, which earlier 10-minute checks never reached. Founders' preferred temperature now follows the world's climate, and both presets were retuned. Every preset now gets through a full winter without immigrants (checked over 1,300 s).
+
+### Interface
+- Revisitable moments survive page reloads.
+- Accessibility: every icon button has a spoken name, keyboard focus is visible, tooltips appear on focus, notifications are announced, and reduced-motion is respected.
+- Phones: the camera fills an upright screen, and the top bar keeps the clock visible.
+- Tooltips are no longer hidden under open panels. Chart axes are tidier. Carnivores' mandibles show at every zoom level.
+
+### Saves and performance
+- Saves are about half the size: a one-hour run is 10.6 MB raw and 2.7 MB compressed (it was about 20 MB and 3.4 MB). Dead ancestors are stored as changes from their parent's genome (save format v2; v1 files still load).
+- A loaded run now continues with identical lineage records, as well as identical organisms.
+- Physics is about 15% faster (fewer joint-solver iterations, tighter collision bounds), with results checked to be unchanged.
+- Memory stays flat over an hour (48 MB live heap).
+
+### Tried and not kept (details in STATUS.md)
+- Crowding disease, thicket drag, a gape limit on bites and grazing at limb tips, as ways to stop the worm sweep. Oar feathering fixed the real cause.
+- A prey-bearing sense, a gentler plant penalty for omnivores, a square-root food sense, contrast-based smell and a two-hemisphere brain. None of them made carnivores last longer or got steering to evolve.
+
+### Tools
+- `scripts/min-pop.ts` (lowest population through a winter), `scripts/long-run.ts`, `scripts/lineage-probe.ts`, `scripts/predation-probe.ts`, `scripts/signal-probe.ts`, `scripts/sexual-probe.ts`.

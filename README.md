@@ -72,6 +72,7 @@ src/
   persistence/  IndexedDB saves and specimens
 tests/          vitest suites
 docs/STATUS.md  implementation status, measurements, limitations
+docs/CHANGELOG.md  what changed, by day
 ```
 
 The simulation uses a fixed 1/60 s step. Higher speeds run more steps per second; steps never get longer. If the device can't keep up, the achieved speed is shown next to the requested one. Runs are deterministic for a given seed, and a saved experiment continues bit for bit identically after loading.
