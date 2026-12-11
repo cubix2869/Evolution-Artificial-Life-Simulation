@@ -37,4 +37,5 @@ Measurements and the reasoning behind each change are in [STATUS.md](STATUS.md).
 - A prey-bearing sense, a gentler plant penalty for omnivores, a square-root food sense, contrast-based smell, a two-hemisphere brain and a dedicated left-right turn command. None of them made carnivores last longer or got steering to evolve in the old target trials.
 
 ### Tools
-- `scripts/min-pop.ts` (lowest population through a winter), `scripts/long-run.ts`, `scripts/lineage-probe.ts`, `scripts/predation-probe.ts`, `scripts/signal-probe.ts`, `scripts/sexual-probe.ts`.
+- `scripts/min-pop.ts` (lowest population through a winter), `scripts/long-run.ts`, `scripts/lineage-probe.ts`, `scripts/predation-probe.ts`, `scripts/signal-probe.ts`, `scripts/alarm-probe.ts` (alarm calls and responses to scent), `scripts/sexual-probe.ts`.
+- Browser UI tests now also cover Laboratory trials (including switching to chemotaxis), saving and loading from the stored list, releasing a laboratory organism into an ecosystem, and exporting and re-importing an experiment file and the history CSV (18 tests).
