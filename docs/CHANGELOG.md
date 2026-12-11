@@ -11,7 +11,7 @@ Measurements and the reasoning behind each change are in [STATUS.md](STATUS.md).
 - **Climate drift** (GENESIS uses 0.5): slow warming and cooling cycles and recurring dry eras, so long runs keep changing.
 - **Developmental growth** (opt-in): offspring are born small, with limb buds that grow out as they develop. Birth size is an evolvable gene, so lineages can trade many small, cheap offspring against fewer large ones. It shows in the inspector and in a Physical chart while growth is on.
 - **Limb duplication:** a rare mutation that copies a whole limb together with its motor wiring.
-- **Winter fixes:** FROST and SCARCITY could starve down to the immigration floor in their first winter, which earlier 10-minute checks never reached. Founders' preferred temperature now follows the world's climate, and both presets were retuned. Every preset now gets through a full winter without immigrants (checked over 1,300 s).
+- **Winter fixes:** FROST and SCARCITY could starve down to the immigration floor in their first winter, which earlier 10-minute checks never reached. Founders' preferred temperature now follows the world's climate, and both presets were retuned. FROST also regrows plants faster now (two of thirteen seeds had fallen to about 10 organisms). Every preset now gets through a full winter without immigrants (checked over 1,300 s on 4–13 seeds per preset).
 
 ### Interface
 - Revisitable moments survive page reloads.
