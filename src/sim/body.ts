@@ -1,4 +1,4 @@
-import { Genome, segmentMass } from './genome';
+import { DEFAULT_BIRTH_SIZE, Genome, birthSizeOf, segmentMass } from './genome';
 import { clamp, wrapAngle } from './math';
 
 /**
@@ -57,7 +57,7 @@ export const PHYS = {
  * root first) as the juvenile develops, like limbs and posterior segments
  * that appear after hatching. At scale 1 every segment is fully formed.
  */
-export const DEV_BIRTH_SCALE = 0.6;
+export const DEV_BIRTH_SCALE = DEFAULT_BIRTH_SIZE;
 /** Size of an undeveloped segment relative to its developed size. */
 export const BUD_MIN = 0.3;
 
@@ -69,9 +69,10 @@ export function segmentDepths(g: Genome): number[] {
 }
 
 /** Developmental size factor of a segment at `depth` when the body is at scale `f`. */
-export function budFactor(depth: number, maxDepth: number, f: number): number {
+export function budFactor(depth: number, maxDepth: number, f: number, birth = DEV_BIRTH_SCALE): number {
   if (f >= 1 || depth <= 1) return 1;
-  const p = Math.max(0, (f - DEV_BIRTH_SCALE) / (1 - DEV_BIRTH_SCALE)); // 0 at birth, 1 at adult size
+  if (birth >= 0.999) return 1; // born at adult size: nothing left to unfold
+  const p = Math.max(0, (f - birth) / (1 - birth)); // 0 at birth, 1 at adult size
   // deeper segments start later: onset spreads over the first 70% of development
   const onset = maxDepth > 1 ? ((depth - 2) / (maxDepth - 1)) * 0.7 : 0;
   return Math.min(1, BUD_MIN + ((1 - BUD_MIN) * Math.max(0, p - onset)) / 0.3);
@@ -82,8 +83,9 @@ export function developedMass(g: Genome, f: number): number {
   if (f >= 1) { let m = 0; for (const s of g.segments) m += segmentMass(s); return m; }
   const d = segmentDepths(g);
   const D = Math.max(...d);
+  const bs = birthSizeOf(g);
   let m = 0;
-  for (let i = 0; i < g.segments.length; i++) { const k = f * budFactor(d[i], D, f); m += segmentMass(g.segments[i]) * k * k; }
+  for (let i = 0; i < g.segments.length; i++) { const k = f * budFactor(d[i], D, f, bs); m += segmentMass(g.segments[i]) * k * k; }
   return m;
 }
 
@@ -169,7 +171,8 @@ export class Body {
     let total = 0;
     this.scale = f;
     if (f < 1 && this.depth.length !== this.n) { this.depth = segmentDepths(g); this.maxDepth = Math.max(...this.depth); }
-    const k = (i: number) => (f >= 1 ? 1 : f * budFactor(this.depth[i], this.maxDepth, f));
+    const bs = birthSizeOf(g);
+    const k = (i: number) => (f >= 1 ? 1 : f * budFactor(this.depth[i], this.maxDepth, f, bs));
     for (let i = 0; i < this.n; i++) {
       const s = segs[i];
       const fi = k(i);

@@ -25,6 +25,7 @@ const GROUPS: Record<string, { keys: SeriesKey[]; colors: string[] }[]> = {
     { keys: ['avgMass'], colors: ['#E4E8ED'] },
     { keys: ['avgSegments'], colors: ['#8D969F'] },
     { keys: ['avgEffort'], colors: ['#AAA0EE'] },
+    { keys: ['avgBirthSize'], colors: ['#8BB8AE'] },
   ],
   Environment: [
     { keys: ['plant'], colors: ['#C8DD76'] },
@@ -149,7 +150,7 @@ export function AnalyticsPanel() {
       {group === 'Energy' && <EnergyLedger />}
       {GROUPS[group] && (
         <div className="grid2">
-          {GROUPS[group].map((g) => {
+          {GROUPS[group].filter((g) => g.keys[0] !== 'avgBirthSize' || settings?.development).map((g) => {
             const series = g.keys.map((k, i) => mk(k, g.colors[i]));
             if (eff) g.keys.forEach((k, i) => series.push({ values: eff.data.data[k] ?? [], t: eff.data.t, color: g.colors[i], label: `${SERIES_INFO[k].label} (${live ? 'branch A' : 'cmp'})`, dashed: true }));
             const info = SERIES_INFO[g.keys[0]];

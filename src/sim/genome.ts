@@ -102,6 +102,13 @@ export interface Genome {
   mutations: MutationRecord[];
   /** True if edited or spawned by the user. */
   engineered?: boolean;
+  /**
+   * Linear size at birth relative to the adult (developmental growth only).
+   * Absent means DEFAULT_BIRTH_SIZE. Kept outside `bio` so that runs without
+   * developmental growth are unaffected (it is not mutated, crossed over or
+   * counted in genetic distance unless development is on).
+   */
+  birthSize?: number;
   /** Innovation counter source (per experiment, kept on genome for portability). */
 }
 
@@ -515,6 +522,7 @@ export function validateGenome(g: Genome, rng: Rng, ids: IdSource): string[] {
     const nv = fix(v, lo, hi, (lo + hi) / 2);
     if (nv !== v) g.bio[k] = nv;
   }
+  if (g.birthSize !== undefined) g.birthSize = fix(g.birthSize, BIRTH_SIZE_RANGE[0], BIRTH_SIZE_RANGE[1], DEFAULT_BIRTH_SIZE);
   g.look.hue = ((Number.isFinite(g.look.hue) ? g.look.hue : 0) % 360 + 360) % 360;
   g.look.sat = fix(g.look.sat, 0.08, 0.5, 0.25);
   g.look.light = fix(g.look.light, 0.4, 0.8, 0.6);
@@ -644,7 +652,16 @@ export function cloneGenome(g: Genome): Genome {
     look: { ...g.look },
     mutations: g.mutations.map((m) => ({ ...m })),
     engineered: g.engineered,
+    ...(g.birthSize !== undefined ? { birthSize: g.birthSize } : {}),
   };
+}
+
+/** Birth size range for the evolvable developmental rule (fraction of adult linear size). */
+export const BIRTH_SIZE_RANGE: [number, number] = [0.35, 1];
+export const DEFAULT_BIRTH_SIZE = 0.6;
+export function birthSizeOf(g: Genome): number {
+  const v = g.birthSize;
+  return v === undefined || !Number.isFinite(v) ? DEFAULT_BIRTH_SIZE : Math.min(BIRTH_SIZE_RANGE[1], Math.max(BIRTH_SIZE_RANGE[0], v));
 }
 
 const r4 = (v: number) => Math.round(v * 1e4) / 1e4;
@@ -660,6 +677,7 @@ export function serializeGenome(g: Genome, exact = false): Genome {
   b.wIn = b.wIn.map(r4); b.wRec = b.wRec.map(r4); b.bH = b.bH.map(r4); b.wOut = b.wOut.map(r4); b.bO = b.bO.map(r4);
   for (const k of Object.keys(c.bio) as (keyof BioGenes)[]) c.bio[k] = r4(c.bio[k]);
   for (const k of Object.keys(c.look) as (keyof AppearanceGenes)[]) c.look[k] = r4(c.look[k]);
+  if (c.birthSize !== undefined) c.birthSize = r4(c.birthSize);
   c.mutations = c.mutations.slice(0, 24).map((m) => ({ ...m, delta: r4(m.delta) }));
   return c;
 }

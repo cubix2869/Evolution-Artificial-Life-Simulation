@@ -1,10 +1,10 @@
 import { Ancestry, LineageRecord } from './ancestry';
 import { applyPatch, diffJSON, PatchOp } from './patch';
-import { PHYS, DEV_BIRTH_SCALE, developedMass } from './body';
+import { PHYS, developedMass } from './body';
 import { DEFAULT_TEMP_BASE } from './config';
 import { SimSettings } from './config';
 import {
-  ARCHITECTURES, Architecture, Genome, SimpleIdSource, cloneGenome, connectionCount,
+  ARCHITECTURES, Architecture, BIRTH_SIZE_RANGE, Genome, birthSizeOf, SimpleIdSource, cloneGenome, connectionCount,
   isGenomeLike, randomGenome, serializeGenome, specimenCode, validateGenome,
 } from './genome';
 import { History } from './history';
@@ -724,7 +724,8 @@ export class Simulation {
 
       // developmental growth: juveniles grow toward adult size, paying build cost
       if (o.growth < 1) {
-        const goal = DEV_BIRTH_SCALE + (1 - DEV_BIRTH_SCALE) * Math.min(1, o.age / Math.max(1, g.maturity));
+        const bs = birthSizeOf(o.genome);
+        const goal = bs + (1 - bs) * Math.min(1, o.age / Math.max(1, g.maturity));
         if (goal - o.growth >= DEV_STEP || (goal >= 1 && o.growth < 1)) {
           const next = Math.min(1, goal, o.growth + DEV_STEP);
           const cost = Math.max(0, (o.body.massAt(o.genome, next) - o.mass)) * ENERGY.buildPerMass;
@@ -782,7 +783,19 @@ export class Simulation {
       childG = mutateGenome(parent.genome, this.rng, this.ids, this.settings.mutation);
     }
     const dev = !!this.settings.development;
-    const scale = dev ? DEV_BIRTH_SCALE : 1;
+    if (dev) {
+      // birth size is a developmental gene: inherited (from either parent under
+      // sexual reproduction) and mutated only while developmental growth is on
+      let bs = birthSizeOf(mate && this.rng.chance(0.5) ? mate.genome : childG);
+      const ms = this.settings.mutation;
+      if (this.rng.chance(0.08 * ms.rate)) {
+        const old = bs;
+        bs = clamp(bs + this.rng.gauss() * 0.03 * ms.intensity, BIRTH_SIZE_RANGE[0], BIRTH_SIZE_RANGE[1]);
+        childG.mutations.push({ gene: 'dev.birthSize', delta: (bs - old) / old, kind: 'param' });
+      }
+      childG.birthSize = bs;
+    }
+    const scale = dev ? birthSizeOf(childG) : 1;
     const childMass = developedMass(childG, scale);
     let invest = parent.energy * g.offspringInvest;
     if (dev) invest = Math.min(invest, childG.bio.storage * ENERGY.storagePerMass * childMass);
@@ -837,7 +850,8 @@ export class Simulation {
   private sampleStats() {
     const orgs = this.organisms;
     const n = orgs.length;
-    let e = 0, age = 0, mass = 0, segs = 0, hid = 0, conn = 0, spd = 0, eff = 0, stress = 0, sensor = 0, diet = 0, maxGen = 0;
+    let e = 0, age = 0, mass = 0, segs = 0, hid = 0, conn = 0, spd = 0, eff = 0, stress = 0, sensor = 0, diet = 0, maxGen = 0, birth = 0;
+    const dev = !!this.settings.development;
     const sp: Record<number, number> = {};
     const plans: Record<string, number> = { vermiform: 0, radial: 0, bilateral: 0, asymmetric: 0 };
     for (const o of orgs) {
@@ -845,6 +859,7 @@ export class Simulation {
       e += o.energy / o.Emax; age += o.age; mass += o.mass; segs += o.body.n;
       hid += o.genome.brain.hiddenIds.length; conn += o.brain.activeConnections; spd += o.speed; eff += o.effort;
       stress += o.stress; sensor += o.genome.bio.sensorRange; diet += o.genome.bio.diet;
+      birth += dev ? birthSizeOf(o.genome) : 1;
       if (o.genome.generation > maxGen) maxGen = o.genome.generation;
       sp[o.speciesId] = (sp[o.speciesId] ?? 0) + 1;
       this.secDistance += 0;
@@ -863,6 +878,7 @@ export class Simulation {
       dStarvation: this.secCause.starvation, dStress: this.secCause.stress, dToxicity: this.secCause.toxicity,
       dPredation: this.secCause.predation, dAge: this.secCause.age,
       planVermiform: plans.vermiform, planRadial: plans.radial, planBilateral: plans.bilateral, planAsymmetric: plans.asymmetric,
+      avgBirthSize: n ? birth / n : 0,
     };
     this.history.push(this.time, vals, sp);
     this.secBirths = 0; this.secDeaths = 0; this.secMutations = 0; this.secMoveEnergy = 0; this.secDistance = 0;

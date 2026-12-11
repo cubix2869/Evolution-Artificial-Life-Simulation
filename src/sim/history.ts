@@ -8,7 +8,7 @@ export const SERIES_KEYS = [
   'avgHidden', 'avgConnections', 'avgSpeed', 'avgEffort', 'plant', 'meat', 'temperature', 'avgStress',
   'diversity', 'mutations', 'avgSensor', 'avgDiet', 'efficiency', 'maxGen', 'light',
   'dStarvation', 'dStress', 'dToxicity', 'dPredation', 'dAge',
-  'planVermiform', 'planRadial', 'planBilateral', 'planAsymmetric',
+  'planVermiform', 'planRadial', 'planBilateral', 'planAsymmetric', 'avgBirthSize',
 ] as const;
 export type SeriesKey = typeof SERIES_KEYS[number];
 
@@ -45,6 +45,7 @@ export const SERIES_INFO: Record<SeriesKey, { label: string; unit: string; group
   planRadial: { label: 'Radial', unit: 'organisms', group: 'Species' },
   planBilateral: { label: 'Bilateral', unit: 'organisms', group: 'Species' },
   planAsymmetric: { label: 'Asymmetric', unit: 'organisms', group: 'Species' },
+  avgBirthSize: { label: 'Mean birth size', unit: '× adult', group: 'Physical' },
 };
 
 export class History {

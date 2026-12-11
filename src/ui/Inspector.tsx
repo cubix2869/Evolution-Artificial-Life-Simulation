@@ -4,7 +4,7 @@ import { NeuralView } from './NeuralView';
 import { AnatomyView } from './Anatomy';
 import { bookmark, select } from '../actions';
 import { compareTraits } from '../sim/mutation';
-import { BIO_RANGES, connectionCount, specimenCode } from '../sim/genome';
+import { BIO_RANGES, BIRTH_SIZE_RANGE, birthSizeOf, connectionCount, specimenCode } from '../sim/genome';
 import { downloadText, putSpecimen } from '../persistence/db';
 import { view } from './WorldView';
 
@@ -21,6 +21,7 @@ const BIO_LABELS: Record<string, string> = {
 
 export function Inspector() {
   const d = useStore((s) => s.detail);
+  const development = useStore((s) => !!s.settings?.development);
   const g = useStore((s) => s.detailGenome);
   const parent = useStore((s) => s.detailParent);
   const sim = useStore((s) => s.similarity);
@@ -111,6 +112,10 @@ export function Inspector() {
                   const v = g.bio[k];
                   return <span key={k} style={{ display: 'contents' }}><span className="k">{BIO_LABELS[k]}</span><span className="v">{v.toFixed(Math.abs(v) >= 10 ? 0 : 2)}</span><Meter v={(v - lo) / (hi - lo)} color="var(--muted)" /></span>;
                 })}
+                {development && (() => {
+                  const v = birthSizeOf(g), [lo, hi] = BIRTH_SIZE_RANGE;
+                  return <span style={{ display: 'contents' }}><span className="k" title="Linear size of offspring at birth, as a fraction of adult size. Larger offspring cost the parent more but start out more capable.">Birth size</span><span className="v">{v.toFixed(2)}</span><Meter v={(v - lo) / (hi - lo)} color="var(--muted)" /></span>;
+                })()}
               </div>
             </div>
             <div className="section">

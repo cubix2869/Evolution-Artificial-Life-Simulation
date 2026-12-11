@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { Simulation } from '../src/sim/engine';
 import { getPreset } from '../src/sim/config';
-import { genomeMass } from '../src/sim/genome';
+import { BIRTH_SIZE_RANGE, birthSizeOf, genomeMass } from '../src/sim/genome';
 import { ENERGY, Organism } from '../src/sim/organism';
 
 function world(seed: string, opts: { food?: boolean; pop?: number } = {}) {
@@ -162,7 +162,9 @@ describe('developmental growth', () => {
     const adultMass = parent.mass;
     const child = sim.reproduce(parent)!;
     expect(child).toBeTruthy();
-    expect(child.growth).toBeCloseTo(0.6, 5);
+    const bs = birthSizeOf(child.genome);
+    expect(child.growth).toBeCloseTo(bs, 9);
+    expect(bs).toBeLessThan(0.7); // one mutation step from the 0.6 default at most
     expect(child.mass).toBeLessThan(genomeMass(child.genome) * 0.5);
     expect(child.energy).toBeLessThanOrEqual(child.Emax + 1e-9);
     // never reproduces while juvenile
@@ -173,7 +175,7 @@ describe('developmental growth', () => {
       if (child.growth < 1) expect(child.offspring).toBe(0);
     }
     if (child.alive) {
-      expect(child.growth).toBeGreaterThan(0.6);
+      expect(child.growth).toBeGreaterThan(bs);
       // body segments stay connected after regrowth
       const b = child.body;
       for (let i = 1; i < b.n; i++) expect(Math.hypot(b.x[i] - b.x[b.parent[i]], b.y[i] - b.y[b.parent[i]])).toBeLessThan((b.len[i] + b.len[b.parent[i]]) * 0.75);
@@ -210,11 +212,43 @@ describe('developmental morphology', () => {
     const depths = segmentDepths(child.genome);
     const deep = depths.findIndex((d) => d >= 2);
     expect(deep).toBeGreaterThan(0);
-    expect(child.body.len[deep]).toBeCloseTo(child.genome.segments[deep].length * 0.6 * BUD_MIN, 6);
-    expect(child.mass).toBeCloseTo(developedMass(child.genome, 0.6), 9);
+    const bs = birthSizeOf(child.genome);
+    expect(child.growth).toBe(bs);
+    expect(child.body.len[deep]).toBeCloseTo(child.genome.segments[deep].length * bs * BUD_MIN, 6);
+    expect(child.mass).toBeCloseTo(developedMass(child.genome, bs), 9);
     child.setGrowth(1);
     expect(child.body.len[deep]).toBeCloseTo(child.genome.segments[deep].length, 9);
     expect(child.mass).toBeCloseTo(genomeMass(child.genome), 9);
+  });
+
+  it('birth size is a heritable gene that only varies with developmental growth on', async () => {
+    const { developedMass } = await import('../src/sim/body');
+    // off: genomes never carry it and offspring are born at adult size
+    const off = new Simulation(world('dev-bs', { pop: 30 }));
+    run(off, 60);
+    expect(off.organisms.every((o) => o.genome.birthSize === undefined && o.growth === 1)).toBe(true);
+    // on: every offspring carries it; it mutates, stays in range and sets the birth scale
+    const s = world('dev-bs', { pop: 30 });
+    s.development = true;
+    s.mutation.rate = 6; // mutate often so variation shows up quickly
+    const sim = new Simulation(s);
+    const parent = sim.organisms[0];
+    const seen = new Set<number>();
+    for (let i = 0; i < 40; i++) {
+      parent.energy = parent.Emax; parent.lastRepro = -1e9;
+      const child = sim.reproduce(parent);
+      if (!child) continue;
+      const bs = child.genome.birthSize!;
+      expect(bs).toBeGreaterThanOrEqual(BIRTH_SIZE_RANGE[0]);
+      expect(bs).toBeLessThanOrEqual(BIRTH_SIZE_RANGE[1]);
+      expect(child.growth).toBe(bs);
+      expect(child.mass).toBeCloseTo(developedMass(child.genome, bs), 9);
+      seen.add(bs);
+    }
+    expect(seen.size).toBeGreaterThan(1);
+    // a larger birth size costs the parent more construction energy
+    const g = { ...sim.organisms[1].genome };
+    expect(developedMass({ ...g, birthSize: 0.9 }, 0.9)).toBeGreaterThan(developedMass({ ...g, birthSize: 0.4 }, 0.4));
   });
 });
 
