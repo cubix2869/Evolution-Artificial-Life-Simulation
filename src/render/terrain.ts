@@ -31,6 +31,11 @@ export class TerrainLayers {
   meat: HTMLCanvasElement;
   overlay: HTMLCanvasElement;
   grain: HTMLCanvasElement;
+  /** Vegetation and carrion composited into one layer (one full-screen draw instead of two). */
+  food: HTMLCanvasElement;
+  /** Water and rocks composited into one layer, rebuilt only when either changes. */
+  top: HTMLCanvasElement;
+  private topKey = '';
   scale: number;
   waterLevel = NaN;
   rockKey = '';
@@ -46,21 +51,40 @@ export class TerrainLayers {
     this.meat = document.createElement('canvas');
     this.overlay = document.createElement('canvas');
     this.grain = makeGrain();
-    for (const c of [this.veg, this.meat, this.overlay]) { c.width = t.GW; c.height = t.GH; }
+    this.food = document.createElement('canvas');
+    this.top = document.createElement('canvas');
+    for (const c of [this.veg, this.meat, this.overlay, this.food]) { c.width = t.GW; c.height = t.GH; }
     this.buildGround();
     this.buildWater(t.waterLevel);
     this.buildRocks();
+    this.buildTop();
   }
 
   update(t: TerrainMsg) {
     const reground = t.seed !== this.t.seed || t.W !== this.t.W || t.style !== this.t.style;
     // field layers are one pixel per grid cell: resize them when the grid changes,
     // otherwise a new world's plant and carrion fields are drawn sheared
-    if (t.GW !== this.t.GW || t.GH !== this.t.GH) for (const c of [this.veg, this.meat, this.overlay]) { c.width = t.GW; c.height = t.GH; }
+    if (t.GW !== this.t.GW || t.GH !== this.t.GH) for (const c of [this.veg, this.meat, this.overlay, this.food]) { c.width = t.GW; c.height = t.GH; }
     this.t = t;
     if (reground) { this.buildGround(); this.waterLevel = NaN; }
     this.buildWater(t.waterLevel);
     this.buildRocks();
+    this.buildTop();
+  }
+
+  /** Composite water and rocks (rocks on top) at the rock layer's resolution. */
+  private buildTop() {
+    const key = `${this.rockKey}|${this.waterLevel}`;
+    if (key === this.topKey && this.top.width) return;
+    this.topKey = key;
+    const c = this.top;
+    c.width = this.rocks.width; c.height = this.rocks.height;
+    const ctx = c.getContext('2d')!;
+    ctx.clearRect(0, 0, c.width, c.height);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(this.water, 0, 0, c.width, c.height);
+    ctx.drawImage(this.rocks, 0, 0);
   }
 
   private buildGround() {
@@ -201,6 +225,12 @@ export class TerrainLayers {
       const v = f.M[i] / 255;
       d[0] = 150; d[1] = 92; d[2] = 82; d[3] = Math.min(255, v * 170);
     });
+    const ctx = this.food.getContext('2d')!;
+    ctx.clearRect(0, 0, this.food.width, this.food.height);
+    ctx.globalAlpha = 0.9;
+    ctx.drawImage(this.veg, 0, 0);
+    ctx.globalAlpha = 1;
+    ctx.drawImage(this.meat, 0, 0);
   }
 
   /** Ecological overlay for a chosen field. */

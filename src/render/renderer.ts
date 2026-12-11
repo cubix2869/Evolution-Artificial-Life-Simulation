@@ -32,6 +32,7 @@ export class Renderer {
   private time = 0;
   /** Camera intro sequence override. */
   introMode = false;
+  private grainPat: CanvasPattern | null = null;
 
   constructor(canvas: HTMLCanvasElement, client: SimClient, cam: Camera) {
     this.canvas = canvas;
@@ -40,8 +41,25 @@ export class Renderer {
     this.cam = cam;
   }
 
+  /**
+   * Render resolution as a fraction of the screen's pixel ratio. Lowered
+   * automatically when frames take too long (filling a high-DPI screen is the
+   * main cost of drawing) and raised again when there is headroom.
+   */
+  quality = 1;
+  private cssW = 0;
+  private cssH = 0;
+  private frameEma = 16;
+  private slowFor = 0;
+  private fastFor = 0;
+  /** Screen overlay for night-time dimming (a CSS layer, so it costs no canvas fill). */
+  shade: HTMLElement | null = null;
+  private shadeAlpha = -1;
+
   resize(w: number, h: number) {
-    this.dpr = Math.min(2, window.devicePixelRatio || 1);
+    this.cssW = w; this.cssH = h;
+    const native = Math.min(2, window.devicePixelRatio || 1);
+    this.dpr = Math.max(Math.min(native, 0.75), native * this.quality);
     this.canvas.width = Math.round(w * this.dpr);
     this.canvas.height = Math.round(h * this.dpr);
     this.canvas.style.width = w + 'px';
@@ -73,8 +91,31 @@ export class Renderer {
     }
   }
 
+  /** Adapt the render resolution to keep frames near 60 per second. */
+  private lastFrameAt = 0;
+  private adapt() {
+    const now = performance.now();
+    const dt = (now - this.lastFrameAt) / 1000;
+    this.lastFrameAt = now;
+    if (dt <= 0 || dt > 0.5) return; // tab switches and long stalls are not render cost
+    this.frameEma += (dt * 1000 - this.frameEma) * 0.08;
+    if (this.frameEma > 24) { this.slowFor += dt; this.fastFor = 0; } else if (this.frameEma < 17.5) { this.fastFor += dt; this.slowFor = 0; } else { this.slowFor = 0; this.fastFor = 0; }
+    const native = Math.min(2, window.devicePixelRatio || 1);
+    const floor = Math.min(1, 0.75 / native);
+    if (this.slowFor > 1.2 && this.quality > floor + 1e-3) {
+      this.quality = Math.max(floor, this.quality * 0.8);
+      this.slowFor = 0; this.frameEma = 18;
+      this.resize(this.cssW, this.cssH);
+    } else if (this.fastFor > 6 && this.quality < 1) {
+      this.quality = Math.min(1, this.quality / 0.8);
+      this.fastFor = 0;
+      this.resize(this.cssW, this.cssH);
+    }
+  }
+
   draw(dt: number) {
     this.time += dt;
+    this.adapt();
     const { ctx, cam } = this;
     const st = useStore.getState();
     this.ensureLayers();
@@ -95,17 +136,14 @@ export class Renderer {
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(L.ground, 0, 0, t.W, t.H);
-    // vegetation & carrion
-    ctx.globalAlpha = 0.9;
-    ctx.drawImage(L.veg, 0, 0, t.W, t.H);
-    ctx.globalAlpha = 1;
-    ctx.drawImage(L.meat, 0, 0, t.W, t.H);
-    // water with slow procedural shimmer
-    ctx.drawImage(L.water, 0, 0, t.W, t.H);
+    // vegetation & carrion (one pre-composited layer)
+    ctx.drawImage(L.food, 0, 0, t.W, t.H);
+    // water and rocks (one pre-composited layer), then a slow procedural shimmer on the water
+    ctx.drawImage(L.top, 0, 0, t.W, t.H);
     if (cam.zoom > 0.6) this.drawWaterShimmer(t.W, t.H);
     // fine grain at close zoom
     if (cam.zoom > 1.2) {
-      const pat = ctx.createPattern(L.grain, 'repeat');
+      const pat = this.grainPat ?? (this.grainPat = ctx.createPattern(L.grain, 'repeat'));
       if (pat) {
         ctx.save();
         ctx.globalAlpha = Math.min(1, (cam.zoom - 1.2) / 1.5);
@@ -115,7 +153,6 @@ export class Renderer {
         ctx.restore();
       }
     }
-    ctx.drawImage(L.rocks, 0, 0, t.W, t.H);
     // world edge
     ctx.strokeStyle = 'rgba(141,150,159,0.18)';
     ctx.lineWidth = 1 / cam.zoom;
@@ -132,18 +169,11 @@ export class Renderer {
     this.drawSelection(st);
     this.drawCursor();
 
-    // screen-space: daylight + vignette
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    // screen-space daylight and vignette are CSS layers above the canvas (see WorldView),
+    // so they cost no canvas fill; only the night dimming's opacity changes here
     const light = this.client.cur?.hud.daylight ?? 1;
-    if (light < 0.98) {
-      ctx.fillStyle = `rgba(6,10,22,${(1 - light) * 0.42})`;
-      ctx.fillRect(0, 0, W, H);
-    }
-    const vg = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.max(W, H) * 0.75);
-    vg.addColorStop(0, 'rgba(0,0,0,0)');
-    vg.addColorStop(1, 'rgba(0,0,0,0.55)');
-    ctx.fillStyle = vg;
-    ctx.fillRect(0, 0, W, H);
+    const a = light < 0.98 ? Math.round((1 - light) * 0.42 * 100) / 100 : 0;
+    if (this.shade && a !== this.shadeAlpha) { this.shadeAlpha = a; this.shade.style.opacity = String(a); }
   }
 
   private drawWaterShimmer(W: number, H: number) {

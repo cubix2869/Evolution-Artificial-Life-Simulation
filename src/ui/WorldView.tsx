@@ -8,6 +8,7 @@ import { EVENT_INFO } from '../sim/world';
 
 /** Shared handles so other components can drive the camera. */
 export const view: { cam: Camera; renderer: Renderer | null } = { cam: new Camera(), renderer: null };
+let shadeEl: HTMLElement | null = null;
 
 export interface RegionResult { count: number; ids: number[]; species: { id: number; n: number; name: string; hue: number }[]; meanEnergy: number; meanMass: number; meanSegments: number; meanSpeed: number; meanGen: number; meanAge: number; meanDiet: number; meanConnections: number }
 export interface MeasureResult { radius: number; area: number; plantDensity: number; plantTotal: number; population: number; popDensity: number; meanTemp: number; meanTox: number; meanResist: number; length: number }
@@ -22,6 +23,7 @@ export function WorldView({ onRegion, onMeasure }: { onRegion: (r: RegionResult 
     const c = client();
     const r = new Renderer(canvas, c, view.cam);
     view.renderer = r;
+    r.shade = shadeEl;
     const onResize = () => r.resize(window.innerWidth, window.innerHeight);
     onResize();
     window.addEventListener('resize', onResize);
@@ -256,5 +258,11 @@ export function WorldView({ onRegion, onMeasure }: { onRegion: (r: RegionResult 
     };
   }, [onRegion, onMeasure]);
 
-  return <canvas ref={ref} className={`world ${cursorClass}`} role="img" aria-label="Simulated world: organisms, plants, water and rocks seen from above. Click an organism to inspect it." tabIndex={-1} />;
+  return (
+    <>
+      <canvas ref={ref} className={`world ${cursorClass}`} role="img" aria-label="Simulated world: organisms, plants, water and rocks seen from above. Click an organism to inspect it." tabIndex={-1} />
+      <div className="world-shade" ref={(el) => { if (view.renderer) view.renderer.shade = el; shadeEl = el; }} aria-hidden="true" />
+      <div className="world-vignette" aria-hidden="true" />
+    </>
+  );
 }

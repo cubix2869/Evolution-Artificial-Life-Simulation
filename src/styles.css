@@ -45,6 +45,9 @@ input, select, textarea { font: inherit; color: var(--text); }
 /* ---------------------------------------------------------------- shell */
 .app { position: fixed; inset: 0; }
 .world { position: absolute; inset: 0; cursor: default; touch-action: none; }
+.world-shade, .world-vignette { position: absolute; inset: 0; pointer-events: none; }
+.world-shade { background: rgb(6, 10, 22); opacity: 0; transition: opacity 0.6s linear; }
+.world-vignette { background: radial-gradient(ellipse at center, rgba(0,0,0,0) 45%, rgba(0,0,0,0.5) 100%); }
 .world.tool-pan { cursor: grab; }
 .world.tool-brush { cursor: crosshair; }
 
