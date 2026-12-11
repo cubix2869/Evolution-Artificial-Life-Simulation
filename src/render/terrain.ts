@@ -54,6 +54,9 @@ export class TerrainLayers {
 
   update(t: TerrainMsg) {
     const reground = t.seed !== this.t.seed || t.W !== this.t.W || t.style !== this.t.style;
+    // field layers are one pixel per grid cell: resize them when the grid changes,
+    // otherwise a new world's plant and carrion fields are drawn sheared
+    if (t.GW !== this.t.GW || t.GH !== this.t.GH) for (const c of [this.veg, this.meat, this.overlay]) { c.width = t.GW; c.height = t.GH; }
     this.t = t;
     if (reground) { this.buildGround(); this.waterLevel = NaN; }
     this.buildWater(t.waterLevel);
