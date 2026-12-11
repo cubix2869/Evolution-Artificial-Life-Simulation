@@ -1,0 +1,15 @@
+import { chromium } from 'playwright-core';
+const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--use-gl=swiftshader','--enable-unsafe-swiftshader'] });
+const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+const page = await ctx.newPage();
+await page.addInitScript(() => localStorage.setItem('evolution.onboarded', '1'));
+await page.goto('http://localhost:4173/'); await page.waitForTimeout(1500);
+await page.screenshot({ path: '/tmp/mob-0.png' });
+await page.keyboard.press('Escape'); await page.waitForTimeout(2500);
+await page.screenshot({ path: '/tmp/mob-1.png' });
+await page.locator('[data-tip^="Observation ·"]').first().click().catch(e=>console.log('obs fail'));
+await page.waitForTimeout(1000); await page.screenshot({ path: '/tmp/mob-2.png' });
+await page.locator('[data-tip^="Observation ·"]').first().click().catch(() => {});
+await page.mouse.click(250, 840); await page.waitForTimeout(1200);
+await page.screenshot({ path: '/tmp/mob-3.png' });
+await browser.close();

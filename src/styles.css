@@ -281,3 +281,32 @@ input[type='text']:focus, select:focus, textarea:focus { border-color: #3a4650; 
   .overlays { display: none; }
 }
 .kbd { font-family: var(--mono); font-size: 10px; border: 1px solid var(--line, rgba(255,255,255,0.12)); border-radius: 3px; padding: 0 4px; margin-left: 6px; color: var(--muted); }
+
+/* ---------- small screens (phones) ---------- */
+@media (max-width: 640px) {
+  :root { --toolbar: 44px; }
+  .topbar { gap: 12px; padding: 0 10px; }
+  .topbar .exp > span:first-child { display: none; }
+  .topbar { overflow: hidden; }
+  .topbar .brand { letter-spacing: 0.3em; }
+  .toolbar { overflow-y: auto; }
+  .bottombar { gap: 10px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+  .bottombar::-webkit-scrollbar { display: none; }
+  .bottombar > * { flex-shrink: 0; }
+  .speeds .sbtn { padding: 0 6px; }
+  /* panels cover the world to the right of the toolbar */
+  .drawer, .drawer.narrow { width: calc(100vw - var(--toolbar)); border-right: none; }
+  .grid2 { grid-template-columns: 1fr; }
+  .seg { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+  .seg button { flex-shrink: 0; }
+  .tabs { overflow-x: auto; scrollbar-width: none; }
+  .tabs > * { flex-shrink: 0; }
+  /* inspector becomes a bottom sheet */
+  .inspector {
+    left: var(--toolbar); right: 0; width: auto; top: auto; height: 56vh;
+    border-left: none; border-top: 1px solid var(--border); border-radius: 10px 10px 0 0;
+    animation: sheetIn 0.22s cubic-bezier(.2, .8, .2, 1);
+  }
+  @keyframes sheetIn { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+  .intro-title h1 { font-size: 22px; letter-spacing: 0.4em; }
+}
