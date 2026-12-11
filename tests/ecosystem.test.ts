@@ -110,6 +110,29 @@ describe('world', () => {
   });
 });
 
+describe('climate drift', () => {
+  it('is off by default, changes temperature and moisture slowly when on, and survives a save', () => {
+    const s = getPreset('genesis').build();
+    const off = new World({ ...s.world, width: 320, height: 320 }, new Rng('cd'));
+    const on = new World({ ...s.world, width: 320, height: 320, climateDrift: 1 }, new Rng('cd'));
+    const temps: number[] = [], moist: number[] = [];
+    for (let t = 0; t <= 6000; t += 60) {
+      off.time = t; on.time = t;
+      off.update(0.2); on.update(0.2);
+      expect(off.globalTempOff).toBe(0);
+      temps.push(on.globalTempOff); moist.push(on.moistMul);
+    }
+    expect(Math.max(...temps) - Math.min(...temps)).toBeGreaterThan(0.3);
+    expect(Math.min(...moist)).toBeLessThan(0.75);
+    // slow: under 0.05 per minute (the default seasonal cycle moves up to about 0.08 per minute)
+    for (let i = 1; i < temps.length; i++) expect(Math.abs(temps[i] - temps[i - 1])).toBeLessThan(0.05);
+    const back = World.deserialize(JSON.parse(JSON.stringify(on.serialize())));
+    expect(back.climatePhase).toBe(on.climatePhase);
+    back.time = on.time = 6100; back.update(0.2); on.update(0.2);
+    expect(back.globalTempOff).toBe(on.globalTempOff);
+  });
+});
+
 describe('history and ancestry', () => {
   it('history stays bounded by compacting old samples', () => {
     const h = new History(100, 1);

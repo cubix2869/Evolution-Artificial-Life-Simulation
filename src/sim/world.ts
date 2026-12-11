@@ -1,6 +1,6 @@
 import { Noise2D } from './noise';
 import { Rng } from './rng';
-import { clamp, smoothstep } from './math';
+import { clamp, smoothstep, TAU } from './math';
 
 /**
  * ENVIRONMENT
@@ -35,6 +35,8 @@ export interface WorldSettings {
   toxicity: number;
   dayNight: boolean;
   seasons: boolean;
+  /** Slow climate change over tens of minutes, 0 (off) .. 1 (strong). */
+  climateDrift?: number;
 }
 
 export const CELL = 16;
@@ -90,6 +92,8 @@ export class World {
   waterLevel: number;
   moistMul = 1;
   globalTempOff = 0;
+  /** Phase of the slow climate cycles (from the world seed). */
+  climatePhase = 0;
   events: ActiveEvent[] = [];
   private nextEventId = 1;
   /** Incremented when rocks change (renderer rebuilds). */
@@ -119,7 +123,7 @@ export class World {
     this.scent = new Float32Array(n);
     this.scentTmp = new Float32Array(n);
     this.waterLevel = settings.waterLevel;
-    if (rng) this.generate(rng);
+    if (rng) { this.generate(rng); this.climatePhase = rng.next() * TAU; }
   }
 
   // ------------------------------------------------------------------ fields
@@ -352,6 +356,14 @@ export class World {
 
   private updateEvents(): void {
     let moistMul = 1, tempOff = 0, water = this.settings.waterLevel;
+    // slow climate drift: two incommensurate temperature cycles (40 and 97 minutes)
+    // and recurring dry eras (55 minutes); deterministic in time, so saves need no extra state
+    const drift = this.settings.climateDrift ?? 0;
+    if (drift > 0) {
+      const t = this.time, ph = this.climatePhase;
+      tempOff += drift * 0.4 * (0.6 * Math.sin((TAU * t) / 2400 + ph) + 0.4 * Math.sin((TAU * t) / 5820 + 2.3 * ph));
+      moistMul *= 1 - drift * 0.45 * Math.max(0, Math.sin((TAU * t) / 3300 + 1.7 * ph));
+    }
     const keep: ActiveEvent[] = [];
     for (const e of this.events) {
       const age = this.time - e.start;
@@ -518,7 +530,7 @@ export class World {
       elev: enc(this.elev), moist: enc(this.moist), baseTemp: enc(this.baseTemp), tempOff: enc(this.tempOff),
       fert: enc(this.fert), resist: enc(this.resist), tox: enc(this.tox), rock: Array.from(this.rock),
       R: enc(this.R), M: enc(this.M), scent: enc(this.scent),
-      moistMul: this.moistMul, globalTempOff: this.globalTempOff,
+      moistMul: this.moistMul, globalTempOff: this.globalTempOff, climatePhase: this.climatePhase,
       plantGrowth: this.plantGrowth, meatToSoil: this.meatToSoil,
     };
   }
@@ -533,7 +545,7 @@ export class World {
     w.time = d.time; w.waterLevel = d.waterLevel; w.events = d.events ?? []; w.nextEventId = d.nextEventId ?? 1;
     w.plantGrowth = d.plantGrowth ?? 0; w.meatToSoil = d.meatToSoil ?? 0;
     if (Array.isArray(d.scent) && d.scent.length === n) w.scent.set(d.scent);
-    w.moistMul = d.moistMul ?? 1; w.globalTempOff = d.globalTempOff ?? 0;
+    w.moistMul = d.moistMul ?? 1; w.globalTempOff = d.globalTempOff ?? 0; w.climatePhase = d.climatePhase ?? 0;
     w.computeK();
     w.terrainVersion++;
     return w;

@@ -55,6 +55,7 @@ export function LaboratoryPanel() {
           <Slider label="Plant abundance" value={s.world.abundance} min={0.1} max={3} step={0.05} onChange={(v) => setSetting('world.abundance', v)} fmt={(v) => v.toFixed(2)} />
           <Slider label="Regeneration rate" value={s.world.regen} min={0.002} max={0.12} step={0.002} onChange={(v) => setSetting('world.regen', v)} fmt={(v) => v.toFixed(3)} tip="Logistic r (per second)" />
           <Slider label="Season amplitude" value={s.world.seasonAmplitude} min={0} max={0.8} step={0.01} onChange={(v) => setSetting('world.seasonAmplitude', v)} fmt={(v) => v.toFixed(2)} />
+          <Slider label="Climate drift" value={s.world.climateDrift ?? 0} min={0} max={1} step={0.05} onChange={(v) => setSetting('world.climateDrift', v)} fmt={(v) => (v ? v.toFixed(2) : 'off')} tip="Slow warming and cooling cycles (40 and 97 minutes) and recurring dry eras (55 minutes), so the environment keeps changing over long runs" />
           <label className="check"><input type="checkbox" checked={s.world.dayNight} onChange={(e) => setSetting('world.dayNight', e.target.checked)} />Day / night cycle</label><br />
           <label className="check"><input type="checkbox" checked={s.world.seasons} onChange={(e) => setSetting('world.seasons', e.target.checked)} />Seasons</label>
           <div className="label" style={{ margin: '16px 0 4px' }}>Computational limits</div>
