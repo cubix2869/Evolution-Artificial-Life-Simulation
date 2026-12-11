@@ -18,6 +18,8 @@ export const SAVE_VERSION = 1;
 /** Birth size and growth increment for developmental growth. */
 const DEV_BIRTH_SCALE = 0.6;
 const DEV_STEP = 0.05;
+/** How far past the mouth a bite reaches (world units). */
+const BITE_REACH = 3;
 const NEURAL_EVERY = 4; // 15 Hz at 60 Hz physics
 const ENV_EVERY = 12; // 5 Hz
 const STATS_EVERY = 60; // 1 Hz
@@ -183,12 +185,14 @@ export class Simulation {
     // Founders descend from a few random progenitors per architecture, heavily
     // varied, so the starting population is diverse but not n unrelated species.
     const progenitors: Genome[] = [];
-    // When predation is enabled, one progenitor lineage starts omnivorous so that
-    // carnivory is present from the beginning instead of having to cross a
-    // fitness valley (herbivores digest plants better as diet rises).
-    const omni = this.settings.predation ? Math.min(archs.length - 1, archs.indexOf('bilateral') >= 0 ? archs.indexOf('bilateral') : 0) : -1;
-    archs.forEach((a, ai) => {
-      for (let k = 0; k < 2; k++) progenitors.push(randomGenome(a, this.rng, this.ids, ai === omni && k === 1 ? { dietBias: 0.5 } : {}));
+    // When predation is enabled, every body plan also gets an omnivorous
+    // progenitor, so carnivory is present from the beginning instead of having
+    // to cross a fitness valley (herbivores digest plants better as diet rises),
+    // and it is not tied to the fate of one body plan.
+    const omni = !!this.settings.predation;
+    archs.forEach((a) => {
+      for (let k = 0; k < 2; k++) progenitors.push(randomGenome(a, this.rng, this.ids));
+      if (omni) progenitors.push(randomGenome(a, this.rng, this.ids, { dietBias: 0.5 }));
     });
     for (let k = 0; k < n; k++) {
       const base = progenitors[k % progenitors.length];
@@ -300,7 +304,7 @@ export class Simulation {
       o.moveAcc += e;
     }
     this.updateBounds();
-    this.resolveContacts(dt);
+    this.resolveContacts();
     this.resolveStatic();
     // contact pushes move segments individually; re-close the joints of bodies
     // that touched something this step so crowded organisms never look torn
@@ -370,10 +374,9 @@ export class Simulation {
     this.maxExt = maxExt;
   }
 
-  private resolveContacts(dt: number) {
+  private resolveContacts() {
     if (this.isLab) return; // lab individuals are evaluated independently
     const buf: Organism[] = [];
-    const predation = this.settings.predation;
     const maxExt = this.maxExt;
     for (const a of this.organisms) {
       const ea = a.ext;
@@ -382,12 +385,12 @@ export class Simulation {
         if (b.id <= a.id) continue;
         const dx = a.bcx - b.bcx, dy = a.bcy - b.bcy, rr = a.bcr + b.bcr;
         if (dx * dx + dy * dy > rr * rr) continue;
-        this.collidePair(a, b, dt, predation);
+        this.collidePair(a, b);
       }
     }
   }
 
-  private collidePair(A: Organism, B: Organism, dt: number, predation: boolean) {
+  private collidePair(A: Organism, B: Organism) {
     const a = A.body, b = B.body;
     const o = this.ssOut;
     const bcx = B.bcx, bcy = B.bcy, bcr = B.bcr;
@@ -427,15 +430,32 @@ export class Simulation {
           b.vx[j] -= nx * jimp * wb; b.vy[j] -= ny * jimp * wb;
         }
         a.touch[i] += pen; b.touch[j] += pen;
-        if (predation) {
-          if (i === 0) this.bite(A, B, dt);
-          if (j === 0) this.bite(B, A, dt);
-        }
       }
     }
   }
 
-  /** Predatory feeding: requires physical head contact, feeding activation and carnivory. */
+  /** Closest organism with a segment within biting reach of o's mouth (a few units past the head). */
+  private preyAtMouth(o: Organism): Organism | null {
+    const m = o.mouth();
+    const reach = o.body.rad[0] * 0.5 + BITE_REACH;
+    const nbs = this.neighbors(m.x, m.y, reach + this.maxExt, o);
+    let best: Organism | null = null, bestGap = Infinity;
+    for (const nb of nbs) {
+      const V = nb.org;
+      if (!V.alive) continue;
+      const b = V.body;
+      for (let j = 0; j < b.n; j++) {
+        const hl = b.len[j] * 0.5, c = b.cs[j], sn = b.sn[j];
+        // distance from the mouth point to segment j's axis
+        const t = Math.max(-hl, Math.min(hl, (m.x - b.x[j]) * c + (m.y - b.y[j]) * sn));
+        const gap = Math.hypot(m.x - (b.x[j] + c * t), m.y - (b.y[j] + sn * t)) - b.rad[j];
+        if (gap <= reach && gap < bestGap) { bestGap = gap; best = V; }
+      }
+    }
+    return best;
+  }
+
+  /** Predatory feeding: requires the prey's body at the mouth, feeding activation and carnivory. */
   private bite(P: Organism, V: Organism, dt: number) {
     if (P.feed <= 0.2 || P.genome.bio.diet < 0.3 || !V.alive) return;
     const pb = P.genome.bio;
@@ -632,7 +652,12 @@ export class Simulation {
           }
         });
       }
-      bud.intake += (intake / dt - bud.intake) * k;
+      // predation: bite another organism whose body is within reach of the mouth
+      if (!lab && this.settings.predation && o.feed > 0.2 && g.diet >= 0.3) {
+        const victim = this.preyAtMouth(o);
+        if (victim) this.bite(o, victim, dt);
+      }
+            bud.intake += (intake / dt - bud.intake) * k;
       o.lastIntake = intake;
 
       if (lab) { o.energy = o.Emax; continue; }

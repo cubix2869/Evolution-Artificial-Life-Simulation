@@ -51,7 +51,7 @@ export function LaboratoryPanel() {
           <label className="check"><input type="checkbox" checked={!!s.development} onChange={(e) => setSetting('development', e.target.checked)} />Developmental growth (offspring born at 60% size, grow to adult)</label>
           <Slider label="Cluster threshold" value={s.speciesThreshold} min={0.15} max={1} step={0.01} onChange={(v) => setSetting('speciesThreshold', v)} fmt={(v) => v.toFixed(2)} tip="Genetic distance below which organisms share a cluster" />
           <div className="label" style={{ margin: '16px 0 4px' }}>Ecology</div>
-          <label className="check"><input type="checkbox" checked={s.predation} onChange={(e) => setSetting('predation', e.target.checked)} />Predation (head contact + feeding + carnivory)</label>
+          <label className="check"><input type="checkbox" checked={s.predation} onChange={(e) => setSetting('predation', e.target.checked)} />Predation (prey at the mouth + feeding + carnivory)</label>
           <Slider label="Plant abundance" value={s.world.abundance} min={0.1} max={3} step={0.05} onChange={(v) => setSetting('world.abundance', v)} fmt={(v) => v.toFixed(2)} />
           <Slider label="Regeneration rate" value={s.world.regen} min={0.002} max={0.12} step={0.002} onChange={(v) => setSetting('world.regen', v)} fmt={(v) => v.toFixed(3)} tip="Logistic r (per second)" />
           <Slider label="Season amplitude" value={s.world.seasonAmplitude} min={0} max={0.8} step={0.01} onChange={(v) => setSetting('world.seasonAmplitude', v)} fmt={(v) => v.toFixed(2)} />

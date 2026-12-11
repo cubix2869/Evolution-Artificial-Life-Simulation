@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { Simulation } from '../src/sim/engine';
 import { getPreset } from '../src/sim/config';
 import { genomeMass } from '../src/sim/genome';
-import { ENERGY } from '../src/sim/organism';
+import { ENERGY, Organism } from '../src/sim/organism';
 
 function world(seed: string, opts: { food?: boolean; pop?: number } = {}) {
   const s = getPreset('genesis').build();
@@ -187,5 +187,49 @@ describe('developmental growth', () => {
     }
     run(sim, 5); run(back, 5);
     expect(back.organisms.map((o) => o.x)).toEqual(sim.organisms.map((o) => o.x));
+  });
+});
+
+describe('predation', () => {
+  function pair(gap: number, diet: number) {
+    const s = world('pred-1', { pop: 2, food: false });
+    s.world.width = 600; s.world.height = 400;
+    const sim = new Simulation(s);
+    const [P, V] = sim.organisms;
+    P.genome.bio.diet = diet;
+    // place the prey's root segment just beyond the predator's mouth
+    const m = P.mouth();
+    const d = V.body.rad[0] + gap;
+    const ang = P.heading;
+    V.body.place(m.x + Math.cos(ang) * d, m.y + Math.sin(ang) * d, ang + Math.PI / 2);
+    P.energy = P.Emax * 0.5; V.energy = V.Emax * 0.8;
+    return { sim, P, V };
+  }
+  const tick = (sim: Simulation, P: Organism) => {
+    const x = sim as any;
+    x.hash.build(sim.organisms, sim.world.W, sim.world.H);
+    x.updateBounds();
+    P.feed = 1; P.repro = -1;
+    x.biology(1 / 15);
+  };
+
+  it('a carnivore with prey at its mouth drains it, gaining less than the prey loses', () => {
+    const { sim, P, V } = pair(1, 0.9);
+    const e0 = V.energy, p0 = P.energy;
+    tick(sim, P);
+    expect(V.energy).toBeLessThan(e0);
+    expect(sim.ledger.predationGain).toBeGreaterThan(0);
+    expect(sim.ledger.predationGain).toBeLessThan(sim.ledger.predationDrained);
+    expect(V.lastAttacked).toBe(sim.time);
+    expect(P.energy - p0).toBeLessThan(e0 - V.energy);
+  });
+
+  it('no bite when the prey is out of reach, or the organism is a herbivore, or predation is off', () => {
+    const far = pair(12, 0.9); tick(far.sim, far.P);
+    expect(far.sim.ledger.predationDrained).toBe(0);
+    const herb = pair(1, 0.1); tick(herb.sim, herb.P);
+    expect(herb.sim.ledger.predationDrained).toBe(0);
+    const off = pair(1, 0.9); off.sim.settings.predation = false; tick(off.sim, off.P);
+    expect(off.sim.ledger.predationDrained).toBe(0);
   });
 });
