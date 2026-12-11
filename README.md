@@ -22,6 +22,9 @@ Other scripts:
 | `npm run typecheck` | Type-check only |
 | `npx tsx scripts/run.ts genesis 600` | Headless run of a preset for 600 simulated seconds, printing population statistics every 30 s |
 | `npx tsx scripts/prof.ts` | Measure milliseconds per simulation step at the population ceiling |
+| `npx tsx scripts/lineage-probe.ts genesis 900 <seed>` | Track how many founder lineages and body plans survive over a run |
+| `npx tsx scripts/sexual-probe.ts <seed> sex\|asex` | Compare sexual and asexual reproduction over a long run |
+| `node scripts/moments-reload.mjs` | Browser check that revisitable moments survive a page reload (needs `npm run build` and a local Chrome) |
 | `node scripts/tour.mjs` / `node scripts/mobile.mjs` | Screenshot tours of the built app on desktop and phone (need `npm run preview` running and a local Chrome) |
 
 Requires Node 20 or newer.
@@ -41,6 +44,7 @@ Every push to `main` then redeploys automatically. The output is a fully static 
 - **Begin experiment** starts the GENESIS preset. **Open laboratory** starts THE LONG WALK, a controlled locomotion experiment with an explicit fitness function.
 - Click an organism to open the inspector, which has Overview, Anatomy, Brain (live neural activity) and Genome tabs.
 - The left toolbar holds the brushes (resources, terrain, temperature), the organism tool, region selection, measurement and environmental events. Below them are the panels: Observation (charts), Evolutionary history, Laboratory and the Hall of specimens.
+- **Laboratory → Conditions** has the experimental switches: mutation rate and intensity, structural mutations, sexual reproduction, Hebbian plasticity, developmental growth (offspring born small and growing up), predation, plant supply, seasons and the computational limits. **Laboratory → Timeline** lists significant moments you can revisit; they are kept across page reloads.
 - The bottom bar holds play/pause, speed, achieved speed, population, mean energy and the eight overlays.
 
 Keyboard shortcuts: `Space` play/pause · `+`/`-` speed · `F` focus selection · `Esc` clear selection or close a panel · `R` reset camera · `1`–`8` overlays · `Tab` hide or show the interface · `H` observation mode · `` ` `` diagnostics.
