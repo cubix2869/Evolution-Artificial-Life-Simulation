@@ -129,3 +129,23 @@ describe('history and ancestry', () => {
     for (let i = 1; i <= 20; i++) expect(a.get(i)).toBeDefined();
   });
 });
+
+import { pickEvictions, MAX_SAVES } from '../src/persistence/db';
+describe('storage bounds', () => {
+  it('evicts oldest autosaves first and keeps the total bounded', () => {
+    const metas = Array.from({ length: 20 }, (_, i) => ({ id: String(i), auto: i % 2 === 0, savedAt: i }));
+    const victims = pickEvictions(metas, MAX_SAVES);
+    expect(metas.length - victims.length).toBe(MAX_SAVES);
+    // 10 autosaves exist; the 8 oldest of them are removed and every manual save survives
+    expect(victims.every((v) => v.auto)).toBe(true);
+    expect(victims.map((v) => v.savedAt)).toEqual([0, 2, 4, 6, 8, 10, 12, 14]);
+    expect(pickEvictions(metas.slice(0, 5), MAX_SAVES)).toEqual([]);
+  });
+
+  it('a long-running experiment save stays a bounded size', () => {
+    const sim = new Simulation(small('size'));
+    run(sim, 60);
+    const bytes = JSON.stringify(sim.serialize()).length;
+    expect(bytes).toBeLessThan(12_000_000);
+  }, 120000);
+});

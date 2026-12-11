@@ -53,10 +53,16 @@ export async function putSave(state: Record<string, unknown>, name: string, auto
   return meta;
 }
 
+/** Saves to delete so that at most `max` remain: oldest autosaves first, then oldest manual saves. */
+export function pickEvictions<T extends { auto: boolean; savedAt: number }>(metas: T[], max: number): T[] {
+  if (metas.length <= max) return [];
+  return metas.slice().sort((a, b) => (a.auto === b.auto ? a.savedAt - b.savedAt : a.auto ? -1 : 1)).slice(0, metas.length - max);
+}
+
 async function enforceLimit() {
   const metas = await listSaves();
   if (metas.length <= MAX_SAVES) return;
-  const victims = metas.slice().sort((a, b) => (a.auto === b.auto ? a.savedAt - b.savedAt : a.auto ? -1 : 1)).slice(0, metas.length - MAX_SAVES);
+  const victims = pickEvictions(metas, MAX_SAVES);
   for (const v of victims) await deleteSave(v.id);
 }
 
