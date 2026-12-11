@@ -149,3 +149,31 @@ describe('storage bounds', () => {
     expect(bytes).toBeLessThan(12_000_000);
   }, 120000);
 });
+
+describe('save completeness', () => {
+  // Any per-organism state that influences the next step must survive a save.
+  // Per-step scratch buffers (recomputed before use) are exempt.
+  const SCRATCH = new Set(['jrAx', 'jrAy', 'jrBx', 'jrBy', 'jK11', 'jK12', 'jK22', 'jInv', 'ext']);
+  const fields = (o: any) => [[o, 'org'], [o.body, 'body'], [o.brain, 'brain']] as [any, string][];
+  for (const seed of ['complete-a', 'complete-b', 'complete-c']) {
+    it(`restores every numeric organism field (${seed})`, () => {
+      const sim = new Simulation(small(seed));
+      run(sim, 12);
+      const back = Simulation.deserialize(JSON.parse(JSON.stringify(sim.serialize())));
+      const diffs: string[] = [];
+      sim.organisms.forEach((o, k) => {
+        const r = back.organisms[k] as any;
+        fields(o).forEach(([obj, name], j) => {
+          const other = fields(r)[j][0];
+          for (const key of Object.keys(obj)) {
+            if (SCRATCH.has(key)) continue;
+            const a = obj[key], b = other[key];
+            if (ArrayBuffer.isView(a)) { if (Array.from(a as any).some((v, i) => v !== (b as any)[i])) diffs.push(`${name}.${key}`); }
+            else if (typeof a === 'number' && a !== b && !(Number.isNaN(a) && Number.isNaN(b))) diffs.push(`${name}.${key}`);
+          }
+        });
+      });
+      expect([...new Set(diffs)]).toEqual([]);
+    }, 60000);
+  }
+});

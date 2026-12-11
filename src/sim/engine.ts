@@ -1143,7 +1143,7 @@ export class Simulation {
           effort: o.effort, feed: o.feed, repro: o.repro, signal: o.signal, stress: o.stress,
           lastAttacked: o.lastAttacked, attackedBy: o.attackedBy, lastIntake: o.lastIntake, speed: o.speed,
           moveAcc: this.moveAcc.get(o.id) ?? 0,
-          prevHidden: Array.from(o.brain.prevHidden), resistance: o.body.resistance, torque: Array.from(o.body.torque),
+          prevHidden: Array.from(o.brain.prevHidden), resistance: o.body.resistance, torque: Array.from(o.body.torque), touch: Array.from(o.body.touch),
           lastWork: o.body.lastWork, lastEffort: o.body.lastEffort, drainOther: o.drainOther, drainStress: o.drainStress,
         },
       })),
@@ -1210,6 +1210,7 @@ export class Simulation {
         if (rt.moveAcc) sim.moveAcc.set(o.id, rt.moveAcc);
         if (rt.prevHidden?.length === o.brain.prevHidden.length) o.brain.prevHidden.set(rt.prevHidden);
         if (rt.torque?.length === o.body.n) o.body.torque.set(rt.torque);
+        if (rt.touch?.length === o.body.n) o.body.touch.set(rt.touch);
         if (typeof rt.resistance === 'number') o.body.resistance = rt.resistance;
         o.body.lastWork = rt.lastWork ?? 0; o.body.lastEffort = rt.lastEffort ?? 0;
         o.drainOther = rt.drainOther ?? 0; o.drainStress = rt.drainStress ?? 0;
