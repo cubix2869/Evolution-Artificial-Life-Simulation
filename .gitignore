@@ -3,3 +3,5 @@ dist
 *.log
 .DS_Store
 .vercel
+_x.mjs
+_*.mjs
