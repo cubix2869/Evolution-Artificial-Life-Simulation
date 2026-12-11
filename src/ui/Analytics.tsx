@@ -146,6 +146,13 @@ export function AnalyticsPanel() {
             <Chart series={series} stacked height={160} range={range} annotations={annotations} />
             <div className="legend" style={{ marginTop: 6 }}>{plans.map(([k, c]) => <span key={k}><i style={{ background: c }} />{SERIES_INFO[k].label}</span>)}</div>
             <div className="note" style={{ marginTop: 6 }}>Each lineage keeps the body plan of the founder it descends from, even as its body evolves.</div>
+            {eff && (() => {
+              const other = plans.map(([k, c]) => ({ values: eff.data.data[k] ?? [], t: eff.data.t, color: c, label: SERIES_INFO[k].label }));
+              return <>
+                <h3 style={{ marginTop: 14 }}><span>{live ? 'Branch A (unchanged)' : 'Comparison run'}</span><span className="mono muted">organisms</span></h3>
+                <Chart series={other} stacked height={160} range={range} />
+              </>;
+            })()}
           </div>
         );
       })()}
@@ -186,6 +193,10 @@ function CompareTable({ a, b, aTime, bTime, bInterventions }: { a: Record<string
       <table style={{ width: '100%', fontSize: 11.5, borderCollapse: 'collapse' }}>
         <tbody>
           {rows.map(([l, p]) => { const va = String(g(a, p)), vb = String(g(b, p)); return <tr key={p}><td className="dim">{l}</td><td className="mono" style={{ textAlign: 'right' }}>{va}</td><td className={`mono ${va !== vb ? 'warn' : ''}`} style={{ textAlign: 'right' }}>{vb}</td></tr>; })}
+          {([['Limb feathering', (x: Record<string, unknown>) => x.feathering !== false], ['Developmental growth', (x: Record<string, unknown>) => !!x.development], ['Rhythmic motor control', (x: Record<string, unknown>) => !!x.cpg]] as [string, (x: Record<string, unknown>) => boolean][]).map(([l, f]) => {
+            const va = f(a) ? 'on' : 'off', vb = f(b) ? 'on' : 'off';
+            return <tr key={l}><td className="dim">{l}</td><td className="mono" style={{ textAlign: 'right' }}>{va}</td><td className={`mono ${va !== vb ? 'warn' : ''}`} style={{ textAlign: 'right' }}>{vb}</td></tr>;
+          })}
           <tr><td className="dim">Simulated duration</td><td className="mono" style={{ textAlign: 'right' }}>{aTime.toFixed(0)} s</td><td className="mono" style={{ textAlign: 'right' }}>{bTime.toFixed(0)} s</td></tr>
           <tr><td className="dim">Interventions (comparison)</td><td /><td className="mono" style={{ textAlign: 'right' }}>{bInterventions}</td></tr>
         </tbody>
