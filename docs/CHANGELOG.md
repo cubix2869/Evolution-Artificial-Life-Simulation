@@ -35,6 +35,7 @@ Measurements and the reasoning behind each change are in [STATUS.md](STATUS.md).
 ### Tried and not kept (details in STATUS.md)
 - Crowding disease, thicket drag, a gape limit on bites and grazing at limb tips, as ways to stop the worm sweep. Oar feathering fixed the real cause.
 - A prey-bearing sense, a gentler plant penalty for omnivores, a square-root food sense, contrast-based smell, a two-hemisphere brain and a dedicated left-right turn command. None of them made carnivores last longer or got steering to evolve in the old target trials.
+- Foraging chemotaxis trials (real running costs and starvation, so eating counts) and starting trials at half energy. Organisms learned to eat in the food cone, but populations released into an ecosystem crashed at least as hard as before.
 
 ### Tools
 - `scripts/min-pop.ts` (lowest population through a winter), `scripts/long-run.ts`, `scripts/lineage-probe.ts`, `scripts/predation-probe.ts`, `scripts/signal-probe.ts`, `scripts/alarm-probe.ts` (alarm calls and responses to scent), `scripts/sexual-probe.ts`.
