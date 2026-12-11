@@ -321,7 +321,7 @@ export class Simulation {
       const t = o.body.touch;
       let touched = false;
       for (let i = 0; i < t.length; i++) if (t[i] > 0) { touched = true; break; }
-      if (touched) { o.body.projectJoints(2); o.body.updateTrig(); }
+      if (touched) { o.body.projectJoints(2); o.body.updateTrigCached(); }
     }
     for (const o of this.organisms) o.odometry(dt);
     this.physMs = this.physMs * 0.9 + (now() - t1) * 0.1;
@@ -551,6 +551,15 @@ export class Simulation {
         const r = b.rad[i];
         const hl = b.len[i] * 0.5;
         const c = b.cs[i], s = b.sn[i];
+        // segment early out: every sample lies within hl of the centre, so if the
+        // centre cell's rock distance bound clears hl + r + rock radius and the
+        // segment is inside the world, no sample can be pushed
+        {
+          const sx = b.x[i], sy = b.y[i], reach = hl + r;
+          const sgx = Math.floor(sx / CELL), sgy = Math.floor(sy / CELL);
+          if (sx - reach > 0 && sx + reach < W && sy - reach > 0 && sy + reach < H &&
+              sgx >= 0 && sgy >= 0 && sgx < w.GW && sgy < w.GH && rockDist[sgy * w.GW + sgx] >= reach + ROCK_RADIUS) continue;
+        }
         const samples = Math.max(2, Math.ceil(b.len[i] / (r * 1.5)) + 1);
         for (let k = 0; k < samples; k++) {
           const t = samples === 1 ? 0 : (k / (samples - 1)) * 2 - 1;
