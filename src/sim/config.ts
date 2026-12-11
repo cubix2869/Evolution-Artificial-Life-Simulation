@@ -43,6 +43,9 @@ export interface SimSettings {
 
 export type PresetId = 'genesis' | 'scarcity' | 'divide' | 'frost' | 'archipelago' | 'longwalk' | 'aftermath' | 'blank';
 
+/** Base temperature of the default climate (the founder temperature range is tuned for it). */
+export const DEFAULT_TEMP_BASE = 0.1;
+
 const baseWorld: WorldSettings = {
   width: 1800,
   height: 1200,
@@ -50,7 +53,7 @@ const baseWorld: WorldSettings = {
   abundance: 1.4,
   regen: 0.025,
   patchiness: 1.6,
-  tempBase: 0.1,
+  tempBase: DEFAULT_TEMP_BASE,
   seasonAmplitude: 0.25,
   dayLength: 150,
   seasonLength: 1200,
@@ -119,9 +122,13 @@ function preset(id: PresetId, name: string, purpose: string, patch: (s: SimSetti
 export const PRESETS: PresetInfo[] = [
   preset('genesis', 'GENESIS', 'Abundant resources and diverse primitive organisms. Observe foundational evolutionary behaviour.', (s) => { s.world.climateDrift = 0.5; }),
   preset('scarcity', 'SCARCITY', 'Limited, unevenly distributed resources. Selection pressure on energy conservation and efficient movement.', (s) => {
-    s.world.abundance = 0.8;
+    // Scarce, patchy plants with mild seasons. At abundance 0.8 and the default
+    // seasons, populations adapted to summer warmth and the first winter
+    // (~800-1,050 s) stopped births: 4 of 6 seeds fell to the immigration floor.
+    s.world.abundance = 1.1;
     s.world.patchiness = 1.9;
     s.world.regen = 0.035;
+    s.world.seasonAmplitude = 0.15;
     s.initialPopulation = 120;
     s.populationCap = 240;
   }),

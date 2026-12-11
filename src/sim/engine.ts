@@ -1,6 +1,7 @@
 import { Ancestry, LineageRecord } from './ancestry';
 import { applyPatch, diffJSON, PatchOp } from './patch';
 import { PHYS, DEV_BIRTH_SCALE, developedMass } from './body';
+import { DEFAULT_TEMP_BASE } from './config';
 import { SimSettings } from './config';
 import {
   ARCHITECTURES, Architecture, Genome, SimpleIdSource, cloneGenome, connectionCount,
@@ -192,8 +193,10 @@ export class Simulation {
     // and it is not tied to the fate of one body plan.
     const omni = !!this.settings.predation;
     // Progenitors come from the world they are seeded into: their preferred
-    // temperature is centred on its base climate (in FROST, the cold).
-    const tc = this.settings.world.tempBase;
+    // temperature range is shifted by how much colder or warmer this world is
+    // than the default climate (in FROST, by -0.7). Centring it on the base
+    // temperature itself made default worlds' early crashes deeper (6 seeds).
+    const tc = this.tempShift();
     archs.forEach((a) => {
       for (let k = 0; k < 2; k++) progenitors.push(randomGenome(a, this.rng, this.ids, { tempCentre: tc }));
       if (omni) progenitors.push(randomGenome(a, this.rng, this.ids, { dietBias: 0.5, tempCentre: tc }));
@@ -437,6 +440,9 @@ export class Simulation {
       }
     }
   }
+
+  /** Shift of founders' preferred temperature for this world's climate (0 for the default climate). */
+  private tempShift() { return this.settings.world.tempBase - DEFAULT_TEMP_BASE; }
 
   /** Closest organism with a segment within biting reach of o's mouth (a few units past the head). */
   private preyAtMouth(o: Organism): Organism | null {
@@ -713,7 +719,7 @@ export class Simulation {
       if (this.immigrationTimer > 2) {
         this.immigrationTimer = 0;
         const archs = this.settings.architectures.length ? this.settings.architectures : ARCHITECTURES;
-        const g = randomGenome(this.rng.pick(archs), this.rng, this.ids, { tempCentre: this.settings.world.tempBase });
+        const g = randomGenome(this.rng.pick(archs), this.rng, this.ids, { tempCentre: this.tempShift() });
         const p = this.randomSpawnPoint();
         this.addOrganism(g, p.x, p.y, this.rng.range(-Math.PI, Math.PI), null, false, 0.6);
         this.log('system', 'Immigrant introduced', 'population below minimum (experimental rule)');
@@ -1010,7 +1016,7 @@ export class Simulation {
       let g: Genome | null = null;
       if (kind === 'random') {
         const arch = (ARCHITECTURES.includes(opts.arch as Architecture) ? opts.arch : this.rng.pick(ARCHITECTURES)) as Architecture;
-        g = randomGenome(arch, this.rng, this.ids, { tempCentre: this.settings.world.tempBase });
+        g = randomGenome(arch, this.rng, this.ids, { tempCentre: this.tempShift() });
       } else if (kind === 'clone') {
         const src = opts.sourceId ? (this.byId.get(opts.sourceId)?.genome ?? this.ancestry.get(opts.sourceId)?.genome) : undefined;
         if (!src) break;
