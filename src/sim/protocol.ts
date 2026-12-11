@@ -88,6 +88,8 @@ export interface DetailMsg {
   speciesHue: number;
   generation: number;
   age: number;
+  /** Developmental size, 0.6..1 (1 = adult). */
+  growth?: number;
   energy: number;
   Emax: number;
   health: number;

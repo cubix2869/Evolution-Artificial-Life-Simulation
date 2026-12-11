@@ -47,6 +47,7 @@ export function Inspector() {
             <span>Species</span><span>{d.speciesName}</span>
             <span>Generation</span><span className="mono">{d.generation}</span>
             <span>Age</span><span className="mono">{d.age.toFixed(1)} s</span>
+            {alive && d.growth !== undefined && d.growth < 1 && <><span>Size</span><span className="mono" title="Juveniles grow to adult size before they can reproduce">{Math.round(d.growth * 100)}% · juvenile</span></>}
             <span>Status</span><span className={alive ? 'accent' : 'crit'}>{alive ? 'Alive' : `Deceased${d.cause ? ` · ${d.cause}` : ''}`}</span>
           </div>
         )}

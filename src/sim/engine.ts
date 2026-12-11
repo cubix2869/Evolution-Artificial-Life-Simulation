@@ -1098,7 +1098,7 @@ export class Simulation {
     const parentRec = rec && rec.parentId ? this.ancestry.get(rec.parentId) : undefined;
     const d: DetailMsg = {
       type: 'detail', id, alive: true, code: specimenCode(id), speciesId: o.speciesId, speciesName: sp?.name ?? '—', speciesHue: sp?.hue ?? 0,
-      generation: o.genome.generation, age: o.age, energy: o.energy, Emax: o.Emax, health: o.health, speed: o.speed,
+      generation: o.genome.generation, age: o.age, growth: o.growth, energy: o.energy, Emax: o.Emax, health: o.health, speed: o.speed,
       distance: o.distance, energyUsed: o.energyUsed, foodEaten: o.foodEaten, meatEaten: o.meatEaten, offspring: o.offspring,
       stress: o.stress, mass: o.mass, length: o.length(), cause: null, manual: o.manual, bookmarked: this.ancestry.bookmarked.has(id),
       parentId: rec?.parentId ?? 0, budget: { ...o.budget },
