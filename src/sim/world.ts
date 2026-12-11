@@ -86,6 +86,9 @@ export class World {
   K: Float32Array;
   M: Float32Array;
   scent: Float32Array;
+  /** Optional rule: plant and carrion odour, a wide blur of R and M that smell reads instead of the local values (null when off). */
+  odourR: Float32Array | null = null;
+  odourM: Float32Array | null = null;
   private scentTmp: Float32Array;
 
   time = 0;
@@ -518,6 +521,50 @@ export class World {
 
   // ------------------------------------------------------------ persistence
 
+  /**
+   * Recompute the odour fields: two passes of a separable box blur (radius 4
+   * cells, about 64 units, so roughly 130 units across after both passes),
+   * which spreads each patch's smell well beyond the patch itself.
+   */
+  updateOdour(): void {
+    const { GW, GH } = this;
+    const n = GW * GH;
+    if (!this.odourR || this.odourR.length !== n) { this.odourR = new Float32Array(n); this.odourM = new Float32Array(n); }
+    const tmp = new Float32Array(n);
+    const blur = (src: Float32Array, dst: Float32Array) => {
+      const r = 4;
+      let a = src, b = tmp;
+      for (let pass = 0; pass < 2; pass++) {
+        // horizontal: a -> b
+        for (let y = 0; y < GH; y++) {
+          const row = y * GW;
+          let acc = 0, cnt = 0;
+          for (let x = 0; x <= Math.min(r, GW - 1); x++) { acc += a[row + x]; cnt++; }
+          for (let x = 0; x < GW; x++) {
+            b[row + x] = acc / cnt;
+            const add = x + r + 1, rem = x - r;
+            if (add < GW) { acc += a[row + add]; cnt++; }
+            if (rem >= 0) { acc -= a[row + rem]; cnt--; }
+          }
+        }
+        // vertical: b -> dst
+        for (let x = 0; x < GW; x++) {
+          let acc = 0, cnt = 0;
+          for (let y = 0; y <= Math.min(r, GH - 1); y++) { acc += b[y * GW + x]; cnt++; }
+          for (let y = 0; y < GH; y++) {
+            dst[y * GW + x] = acc / cnt;
+            const add = y + r + 1, rem = y - r;
+            if (add < GH) { acc += b[add * GW + x]; cnt++; }
+            if (rem >= 0) { acc -= b[rem * GW + x]; cnt--; }
+          }
+        }
+        a = dst;
+      }
+    };
+    blur(this.R, this.odourR!);
+    blur(this.M, this.odourM!);
+  }
+
   serialize() {
     // Float32 values convert to JS numbers exactly, so a save restores the field bit for bit.
     const enc = (a: Float32Array | Uint8Array) => Array.from(a);
@@ -530,6 +577,7 @@ export class World {
       elev: enc(this.elev), moist: enc(this.moist), baseTemp: enc(this.baseTemp), tempOff: enc(this.tempOff),
       fert: enc(this.fert), resist: enc(this.resist), tox: enc(this.tox), rock: Array.from(this.rock),
       R: enc(this.R), M: enc(this.M), scent: enc(this.scent),
+      ...(this.odourR && this.odourM ? { odourR: enc(this.odourR), odourM: enc(this.odourM) } : {}),
       moistMul: this.moistMul, globalTempOff: this.globalTempOff, climatePhase: this.climatePhase,
       plantGrowth: this.plantGrowth, meatToSoil: this.meatToSoil,
     };
@@ -545,6 +593,8 @@ export class World {
     w.time = d.time; w.waterLevel = d.waterLevel; w.events = d.events ?? []; w.nextEventId = d.nextEventId ?? 1;
     w.plantGrowth = d.plantGrowth ?? 0; w.meatToSoil = d.meatToSoil ?? 0;
     if (Array.isArray(d.scent) && d.scent.length === n) w.scent.set(d.scent);
+    const dd = d as { odourR?: number[]; odourM?: number[] };
+    if (Array.isArray(dd.odourR) && dd.odourR.length === n && Array.isArray(dd.odourM) && dd.odourM.length === n) { w.odourR = Float32Array.from(dd.odourR); w.odourM = Float32Array.from(dd.odourM); }
     w.moistMul = d.moistMul ?? 1; w.globalTempOff = d.globalTempOff ?? 0; w.climatePhase = d.climatePhase ?? 0;
     w.computeK();
     w.terrainVersion++;

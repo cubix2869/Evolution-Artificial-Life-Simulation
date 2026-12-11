@@ -169,6 +169,29 @@ describe('evolution', () => {
     expect(back.organisms.map((x) => x.body.x[0])).toEqual(sim.organisms.map((x) => x.body.x[0]));
   });
 
+  it('diffusing odour spreads the smell of a patch and restores exactly from a save', () => {
+    const s = world('odour', { pop: 20 });
+    s.odour = true;
+    const sim = new Simulation(s);
+    run(sim, 1);
+    const w = sim.world;
+    expect(w.odourR).not.toBeNull();
+    // the blur conserves the mean and is smoother than the raw field
+    const mean = (a: Float32Array) => a.reduce((x, y) => x + y, 0) / a.length;
+    expect(Math.abs(mean(w.odourR!) - mean(w.R)) / mean(w.R)).toBeLessThan(0.05);
+    const rough = (a: Float32Array) => { let t = 0; for (let i = 1; i < a.length; i++) t += Math.abs(a[i] - a[i - 1]); return t; };
+    expect(rough(w.odourR!)).toBeLessThan(rough(w.R) * 0.6);
+    run(sim, 2);
+    const back = Simulation.deserialize(JSON.parse(JSON.stringify(sim.serialize())));
+    expect(Array.from(back.world.odourR!)).toEqual(Array.from(sim.world.odourR!));
+    run(sim, 3); run(back, 3);
+    expect(back.organisms.map((x) => x.body.x[0])).toEqual(sim.organisms.map((x) => x.body.x[0]));
+    // off by default
+    const off = new Simulation(world('odour', { pop: 20 }));
+    run(off, 1);
+    expect(off.world.odourR).toBeNull();
+  });
+
   it('population statistics match the actual population and ancestry stays consistent', () => {
     const sim = new Simulation(world('stats', { pop: 50 }));
     run(sim, 60);

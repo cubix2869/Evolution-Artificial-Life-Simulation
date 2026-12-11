@@ -334,6 +334,7 @@ export class Simulation {
     if (this.stepCount % ENV_EVERY === 0) {
       w.time = this.time;
       w.update(dt * ENV_EVERY);
+      if (this.settings.odour) w.updateOdour(); else if (w.odourR) { w.odourR = null; w.odourM = null; }
       this.runSchedule();
     }
     this.time += dt;

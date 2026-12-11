@@ -51,6 +51,7 @@ export function LaboratoryPanel() {
           <label className="check"><input type="checkbox" checked={!!s.development} onChange={(e) => setSetting('development', e.target.checked)} />Developmental growth (offspring born small with limb buds and grow to adult; birth size evolves)</label>
           <label className="check"><input type="checkbox" checked={s.feathering !== false} onChange={(e) => setSetting('feathering', e.target.checked)} />Limb feathering (limbs slip edge-on through the medium on the return stroke, so rowing works; off, only undulation swims well)</label>
           <label className="check"><input type="checkbox" checked={!!s.cpg} onChange={(e) => setSetting('cpg', e.target.checked)} />Rhythmic motor control (each joint follows a built-in oscillation and the brain sets how strongly each one strokes)</label>
+          <label className="check"><input type="checkbox" checked={!!s.odour} onChange={(e) => setSetting('odour', e.target.checked)} />Diffusing odour (smell picks up food from about 100 units away instead of only underfoot)</label>
           <Slider label="Cluster threshold" value={s.speciesThreshold} min={0.15} max={1} step={0.01} onChange={(v) => setSetting('speciesThreshold', v)} fmt={(v) => v.toFixed(2)} tip="Genetic distance below which organisms share a cluster" />
           <div className="label" style={{ margin: '16px 0 4px' }}>Ecology</div>
           <label className="check"><input type="checkbox" checked={s.predation} onChange={(e) => setSetting('predation', e.target.checked)} />Predation (prey at the mouth + feeding + carnivory)</label>
@@ -280,6 +281,7 @@ export function ExperimentPanel() {
           <label className="check"><input type="checkbox" checked={!!cfg.development} onChange={(e) => up((c) => { c.development = e.target.checked; })} />Developmental growth</label>
           <label className="check"><input type="checkbox" checked={cfg.feathering !== false} onChange={(e) => up((c) => { c.feathering = e.target.checked; })} />Limb feathering</label>
           <label className="check"><input type="checkbox" checked={!!cfg.cpg} onChange={(e) => up((c) => { c.cpg = e.target.checked; })} />Rhythmic motor control</label>
+          <label className="check"><input type="checkbox" checked={!!cfg.odour} onChange={(e) => up((c) => { c.odour = e.target.checked; })} />Diffusing odour</label>
         </span>
       </div>}
       <div style={{ marginTop: 18, display: 'flex', gap: 8 }}>

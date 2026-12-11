@@ -252,7 +252,10 @@ export class Organism {
     const fx = hx + c * (b.len[0] * 0.5 + 3), fy = hy + s * (b.len[0] * 0.5 + 3);
     const lx = fx + s * off, ly = fy - c * off; // left in screen coords (y down)
     const rx = fx - s * off, ry = fy + c * off;
-    const conc = (x: number, y: number) => (world.sample(world.R, x, y) * plantW + world.sample(world.M, x, y) * meatW) / KMAX;
+    const oR = world.odourR, oM = world.odourM;
+    const conc = oR && oM
+      ? (x: number, y: number) => (world.sample(oR, x, y) * plantW + world.sample(oM, x, y) * meatW) / KMAX
+      : (x: number, y: number) => (world.sample(world.R, x, y) * plantW + world.sample(world.M, x, y) * meatW) / KMAX;
     const c0 = conc(hx, hy);
     const gain = 6 * g.chemSense;
     set(15 /* chemL */, Math.tanh((conc(lx, ly) - c0) * gain * 4 + c0 * gain * 0.2));

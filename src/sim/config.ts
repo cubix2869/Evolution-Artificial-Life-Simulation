@@ -38,6 +38,8 @@ export interface SimSettings {
   feathering?: boolean;
   /** Rhythmic motor control: brain outputs set stroke amplitudes of a built-in oscillation (off by default). */
   cpg?: boolean;
+  /** Diffusing odour: smell reads a wide blur of plant and carrion density instead of the local value (off by default). */
+  odour?: boolean;
   /** Identifies one experiment run across saves, forks and reloads (set when the run starts). */
   runId?: string;
   speciesThreshold: number;
