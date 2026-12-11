@@ -221,7 +221,7 @@ export class World {
         let m = flat ? 0.6 : 0.5 + 0.5 * nM.fbm(x * sc * 1.3, y * sc * 1.3, 4);
         let f = flat ? 0.75 : 0.5 + 0.5 * nF.fbm(x * sc * 2.2, y * sc * 2.2, 4);
         f = Math.pow(clamp(f, 0, 1), s.patchiness);
-        let t = s.tempBase + (flat ? 0 : (y / this.H - 0.5) * 0.5 + nE.fbm(x * sc * 0.7 + 50, y * sc * 0.7, 3) * 0.2 - Math.max(0, e) * 0.3);
+        let t = s.tempBase + (flat ? 0 : (y / this.H - 0.5) * 1.0 + nE.fbm(x * sc * 0.7 + 50, y * sc * 0.7, 3) * 0.2 - Math.max(0, e) * 0.3);
         let res = flat ? 1 : 0.85 + 0.9 * Math.max(0, nD.fbm(x * sc * 2.5, y * sc * 2.5, 3));
         let tox = 0;
         if (!flat && s.toxicity > 0) {

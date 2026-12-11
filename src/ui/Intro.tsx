@@ -12,6 +12,9 @@ import { CF, CS, SF, SS } from '../sim/protocol';
  * high magnification, motionless, then its structure and neural activity
  * become visible, it moves, and the camera pulls back to reveal the world.
  */
+/** Close-up zoom for the opening shot, reduced on small screens so the organism fits. */
+const closeZoom = () => 7 * Math.min(1, Math.min(view.cam.viewW, view.cam.viewH) / 800);
+
 export function Intro() {
   const [stage, setStage] = useState(0);
   const [save, setSave] = useState<SaveMeta | null>(null);
@@ -41,6 +44,7 @@ export function Intro() {
     let t0 = performance.now();
     let raf = 0;
     const timeline = repeat ? 0.35 : 1;
+    let snapped = false;
     const tick = () => {
       const t = (performance.now() - t0) / 1000 / timeline;
       // pick the organism closest to the world centre once frames exist
@@ -56,13 +60,16 @@ export function Intro() {
         focusId.current = best;
         select(best);
         useStore.setState({ follow: true });
-        view.cam.tzoom = 7; view.cam.zoom = 7;
+        view.cam.tzoom = closeZoom(); view.cam.zoom = closeZoom();
         t0 = performance.now();
       }
       if (focusId.current) {
+        // keep the chosen organism centred until the pull-back begins
+        const root = view.renderer?.selectedRoot;
+        if (root && t <= 2.6) { view.cam.focus(root.x, root.y); if (!snapped) { snapped = true; view.cam.x = root.x; view.cam.y = root.y; } }
         if (t > 1.1 && stage < 1) setStage(1);
         if (t > 1.6) { set({ overlay: 'neural' }); setPaused(false); }
-        if (t > 2.6) { useStore.setState({ follow: false }); view.cam.tzoom = Math.max(view.cam.minZoom, 7 * Math.exp(-(t - 2.6) * 0.9)); }
+        if (t > 2.6) { useStore.setState({ follow: false }); view.cam.tzoom = Math.max(view.cam.minZoom, closeZoom() * Math.exp(-(t - 2.6) * 0.9)); }
         if (t > 3.6 && stage < 2) setStage(2);
         if (t > 5.5) { view.cam.overview(); return; }
       }
