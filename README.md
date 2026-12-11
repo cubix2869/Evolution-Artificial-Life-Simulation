@@ -21,6 +21,7 @@ Other scripts:
 | `npm run test:ui` | Browser UI tests (Playwright + local Chrome; run `npm run build` first; set `CHROME_PATH` if Chrome isn't at `/usr/bin/google-chrome`) |
 | `npm run typecheck` | Type-check only |
 | `npx tsx scripts/run.ts genesis 600` | Headless run of a preset for 600 simulated seconds, printing population statistics every 30 s |
+| `npx tsx scripts/min-pop.ts frost probe-1 1300` | Lowest population a preset reaches and whether the immigration floor stepped in; run past 1,050 s to include the first winter |
 | `npx tsx scripts/prof.ts` | Measure milliseconds per simulation step at the population ceiling |
 | `npx tsx scripts/lineage-probe.ts genesis 900 <seed>` | Track how many founder lineages and body plans survive over a run |
 | `npx tsx scripts/sexual-probe.ts <seed> sex\|asex` | Compare sexual and asexual reproduction over a long run |
