@@ -89,6 +89,7 @@ export class World {
   /** Optional rule: plant and carrion odour, a wide blur of R and M that smell reads instead of the local values (null when off). */
   odourR: Float32Array | null = null;
   odourM: Float32Array | null = null;
+  private odourTmp: Float32Array | null = null;
   private scentTmp: Float32Array;
 
   time = 0;
@@ -530,7 +531,8 @@ export class World {
     const { GW, GH } = this;
     const n = GW * GH;
     if (!this.odourR || this.odourR.length !== n) { this.odourR = new Float32Array(n); this.odourM = new Float32Array(n); }
-    const tmp = new Float32Array(n);
+    if (!this.odourTmp || this.odourTmp.length !== n) this.odourTmp = new Float32Array(n);
+    const tmp = this.odourTmp;
     const blur = (src: Float32Array, dst: Float32Array) => {
       const r = 4;
       let a = src, b = tmp;
