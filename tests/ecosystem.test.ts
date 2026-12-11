@@ -192,9 +192,10 @@ describe('save completeness', () => {
   // Per-step scratch buffers (recomputed before use) are exempt.
   const SCRATCH = new Set(['jrAx', 'jrAy', 'jrBx', 'jrBy', 'jK11', 'jK12', 'jK22', 'jInv', 'ext', 'bcx', 'bcy', 'bcr']);
   const fields = (o: any) => [[o, 'org'], [o.body, 'body'], [o.brain, 'brain']] as [any, string][];
-  for (const seed of ['complete-a', 'complete-b', 'complete-c']) {
-    it(`restores every numeric organism field (${seed})`, () => {
-      const sim = new Simulation(small(seed));
+  for (const [seed, plastic] of [['complete-a', false], ['complete-b', false], ['complete-c', false], ['complete-plastic', true]] as const) {
+    it(`restores every numeric organism field (${seed}${plastic ? ', Hebbian plasticity on' : ''})`, () => {
+      const st = small(seed); st.plasticity = plastic;
+      const sim = new Simulation(st);
       run(sim, 12);
       const back = Simulation.deserialize(JSON.parse(JSON.stringify(sim.serialize())));
       const diffs: string[] = [];

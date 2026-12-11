@@ -10,6 +10,11 @@ import { BrainGene } from './genome';
  * state and outputs are bounded by tanh, so activity can never diverge.
  * Disabled connections (mask = 0) contribute nothing.
  */
+/** Learning rate used when the Hebbian plasticity rule is on. */
+export const PLASTICITY_RATE = 0.003;
+const PLASTIC_RELAX = 0.01;
+const PLASTIC_MAX = 0.5;
+
 export class Brain {
   readonly NI: number;
   readonly NH: number;
@@ -80,27 +85,47 @@ export class Brain {
   }
 
   /**
-   * Optional bounded Hebbian plasticity on input->hidden weights that are
-   * already enabled (Oja-style decay keeps weights bounded). Only affects
-   * this individual's lifetime brain, never its genome.
+   * Optional Hebbian plasticity on input->hidden weights that are already
+   * enabled. Each weight drifts with the correlation of its input and hidden
+   * unit, and relaxes back toward its inherited value (time constant about
+   * 6.7 s at 15 Hz), with the change capped at ±0.5. Plain Oja learning, used
+   * before, rewrote the evolved controller within a lifetime: hidden units
+   * converged on the same input direction, rhythmic movement stopped, and
+   * GENESIS collapsed to the immigration floor. Only affects this
+   * individual's lifetime brain, never its genome.
    */
   private hebbian(): void {
     const { NI, NH, wIn, input, hidden } = this;
     if (!this.plastic) {
       this.plastic = new Float32Array(wIn.length);
-      for (let i = 0; i < wIn.length; i++) this.plastic[i] = wIn[i] !== 0 ? 1 : 0;
+      for (let i = 0; i < wIn.length; i++) this.plastic[i] = wIn[i];
     }
+    const base = this.plastic;
     const eta = this.plasticity;
+    const relax = PLASTIC_RELAX;
     for (let j = 0; j < NH; j++) {
       const hj = hidden[j];
       for (let i = 0; i < NI; i++) {
         const idx = j * NI + i;
-        if (!this.plastic[idx]) continue;
-        let w = wIn[idx] + eta * hj * (input[i] - hj * wIn[idx]);
-        if (w > 4) w = 4; else if (w < -4) w = -4;
-        wIn[idx] = w;
+        const w0 = base[idx];
+        if (w0 === 0) continue; // disabled connections stay disabled
+        let d = wIn[idx] - w0;
+        d += eta * hj * input[i] - relax * d;
+        if (d > PLASTIC_MAX) d = PLASTIC_MAX; else if (d < -PLASTIC_MAX) d = -PLASTIC_MAX;
+        wIn[idx] = w0 + d;
       }
     }
+  }
+
+  /** Lifetime (plastic) changes to input weights, for saving; null if none. */
+  plasticState(): number[] | null {
+    return this.plastic ? Array.from(this.wIn) : null;
+  }
+
+  restorePlastic(w: number[]): void {
+    if (w.length !== this.wIn.length) return;
+    if (!this.plastic) this.plastic = Float32Array.from(this.wIn);
+    this.wIn.set(w);
   }
 
   setInput(label: string, v: number): void {

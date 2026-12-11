@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { Rng } from '../src/sim/rng';
-import { Brain } from '../src/sim/brain';
+import { Brain, PLASTICITY_RATE } from '../src/sim/brain';
 import { randomGenome, SimpleIdSource } from '../src/sim/genome';
 
 const make = (seed: string) => randomGenome('vermiform', new Rng(seed), new SimpleIdSource());
@@ -54,5 +54,24 @@ describe('neural controller', () => {
     }
     for (const v of b.output) expect(Number.isFinite(v)).toBe(true);
     expect(Array.from(a.output)).not.toEqual(Array.from(b.output));
+  });
+
+  it('plastic weights stay anchored to the inherited ones, so a rhythmic controller keeps oscillating', () => {
+    const g = make('n6').brain;
+    const a = new Brain(g), b = new Brain(g);
+    b.plasticity = PLASTICITY_RATE;
+    const inherited = Float32Array.from(b.wIn);
+    const outA: number[] = [], outB: number[] = [];
+    for (let t = 0; t < 20000; t++) {
+      for (const br of [a, b]) { br.setInput('oscA', Math.sin(t * 0.4)); br.setInput('oscB', Math.cos(t * 0.4)); br.setInput('energy', 0.8); br.step(); }
+      if (t >= 19800) { outA.push(a.output[0]); outB.push(b.output[0]); }
+    }
+    for (let i = 0; i < inherited.length; i++) {
+      if (inherited[i] === 0) expect(b.wIn[i]).toBe(0);
+      else expect(Math.abs(b.wIn[i] - inherited[i])).toBeLessThanOrEqual(0.5 + 1e-6);
+    }
+    const range = (xs: number[]) => Math.max(...xs) - Math.min(...xs);
+    // after 20,000 updates the plastic brain's output still swings about as much as the fixed one's
+    expect(range(outB)).toBeGreaterThan(range(outA) * 0.5);
   });
 });

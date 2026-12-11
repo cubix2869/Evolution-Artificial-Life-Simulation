@@ -1,4 +1,5 @@
 import { Ancestry, LineageRecord } from './ancestry';
+import { PLASTICITY_RATE } from './brain';
 import { applyPatch, diffJSON, PatchOp } from './patch';
 import { PHYS, developedMass } from './body';
 import { DEFAULT_TEMP_BASE } from './config';
@@ -237,7 +238,7 @@ export class Simulation {
     o.energy = energy !== undefined ? Math.min(energy, o.Emax) : o.Emax * energyFrac;
     o.manual = manual;
     if (!parent) this.ledger.seeded += o.energy + o.mass * ENERGY.buildPerMass;
-    if (this.settings.plasticity) o.brain.plasticity = 0.01;
+    if (this.settings.plasticity) o.brain.plasticity = PLASTICITY_RATE;
     const sp = this.species.classify(g, o.id, parent ? parent.speciesId : 0, this.time);
     if (sp.totalMembers === 0 && sp.founderId === o.id && (parent || this.time > 0)) {
       this.log('species', `New cluster ${sp.name}`, parent ? `diverged from ${this.species.byId.get(parent.speciesId)?.name ?? '—'}` : 'introduced');
@@ -1338,7 +1339,7 @@ export class Simulation {
     obj[last] = value;
     if (key.startsWith('world.')) (this.world.settings as unknown as Record<string, unknown>)[last] = value;
     if (key === 'speciesThreshold') this.species.threshold = value as number;
-    if (key === 'plasticity') for (const o of this.organisms) o.brain.plasticity = value ? 0.01 : 0;
+    if (key === 'plasticity') for (const o of this.organisms) o.brain.plasticity = value ? PLASTICITY_RATE : 0;
     if (key === 'feathering') for (const o of this.organisms) o.body.setFeathering(value !== false);
     if (key === 'cpg') for (const o of this.organisms) o.cpg = !!value;
     if (key === 'lab.objective' && this.isLab && old !== value && (old === 'target' || value === 'target')) {
@@ -1389,6 +1390,7 @@ export class Simulation {
           moveAcc: o.moveAcc,
           prevHidden: Array.from(o.brain.prevHidden), resistance: o.body.resistance, torque: Array.from(o.body.torque), touch: Array.from(o.body.touch),
           lastWork: o.body.lastWork, lastEffort: o.body.lastEffort, drainOther: o.drainOther, drainStress: o.drainStress, growth: o.growth,
+          ...(o.brain.plasticState() ? { plastic: o.brain.plasticState() } : {}),
         },
       })),
       immigrationTimer: this.immigrationTimer,
@@ -1520,13 +1522,14 @@ export class Simulation {
         o.lastAttacked = rt.lastAttacked; o.attackedBy = rt.attackedBy; o.lastIntake = rt.lastIntake; o.speed = rt.speed;
         o.moveAcc = rt.moveAcc ?? 0;
         if (rt.prevHidden?.length === o.brain.prevHidden.length) o.brain.prevHidden.set(rt.prevHidden);
+        if (Array.isArray(rt.plastic)) o.brain.restorePlastic(rt.plastic);
         if (rt.torque?.length === o.body.n) o.body.torque.set(rt.torque);
         if (rt.touch?.length === o.body.n) o.body.touch.set(rt.touch);
         if (typeof rt.resistance === 'number') o.body.resistance = rt.resistance;
         o.body.lastWork = rt.lastWork ?? 0; o.body.lastEffort = rt.lastEffort ?? 0;
         o.drainOther = rt.drainOther ?? 0; o.drainStress = rt.drainStress ?? 0;
       }
-      if (sim.settings.plasticity) o.brain.plasticity = 0.01;
+      if (sim.settings.plasticity) o.brain.plasticity = PLASTICITY_RATE;
       sim.organisms.push(o);
       sim.byId.set(o.id, o);
       const rec = sim.ancestry.get(o.id);
