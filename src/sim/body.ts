@@ -33,6 +33,15 @@ export const PHYS = {
   /** Kd relative to Kp. */
   kdRatio: 0.03,
   limitStiffness: 3,
+  /**
+   * Oar feathering: on its return stroke a limb meets this fraction of its
+   * normal sideways resistance (it turns edge-on, as oars, fins and cilia do).
+   * Without it, a limb rowing back and forth in a viscous medium undoes on the
+   * way back what it gained on the way forward, and only undulating chains can
+   * swim. Applies in full to segments set at least 30 degrees off their parent's
+   * axis, fading to nothing for segments in line with it (worm-like chains).
+   */
+  feather: 0.35,
   /** Hard cap on any single segment speed (units/s), safety net. */
   maxSpeed: 400,
   maxAngVel: 40,
@@ -101,6 +110,8 @@ export class Body {
   torque: Float64Array;
   /** Contact pressure this step. */
   touch: Float64Array;
+  /** Feathering: drag reduction on the return stroke (0 = none) and which way the power stroke turns. */
+  featherK: Float64Array; featherSide: Float64Array;
   totalMass = 0;
   /** Mechanical work done by motors in the last step (energy units). */
   lastWork = 0;
@@ -121,6 +132,7 @@ export class Body {
     this.parent = new Int16Array(n);
     this.pAnchor = F(); this.rest = F(); this.range = F(); this.maxT = F(); this.kp = F(); this.kd = F();
     this.target = F(); this.torque = F(); this.touch = F();
+    this.featherK = F(); this.featherSide = F();
     this.jrAx = F(); this.jrAy = F(); this.jrBx = F(); this.jrBy = F();
     this.jK11 = F(); this.jK12 = F(); this.jK22 = F(); this.jInv = F();
     this.cs = F(); this.sn = F();
@@ -129,6 +141,13 @@ export class Body {
       this.parent[i] = segs[i].parent;
       this.rest[i] = segs[i].restAngle;
       this.range[i] = segs[i].range;
+      if (i > 0) {
+        // power stroke sweeps the limb backward: away from the head for a limb
+        // set to the left (positive rest angle), the other way for one on the right
+        const sr = Math.sin(segs[i].restAngle);
+        this.featherK[i] = (1 - PHYS.feather) * Math.min(1, Math.abs(sr) * 2);
+        this.featherSide[i] = Math.sign(sr);
+      }
     }
     this.applyScale(g, scale);
     this.place(x, y, angle);
@@ -271,7 +290,9 @@ export class Body {
         const c = cs[i], s = sn[i];
         const vt = vx[i] * c + vy[i] * s;
         const vn = -vx[i] * s + vy[i] * c;
-        const cn = PHYS.drag * res * (this.len[i] + 2 * this.rad[i]);
+        let cn = PHYS.drag * res * (this.len[i] + 2 * this.rad[i]);
+        // return stroke of a feathering limb
+        if (this.featherK[i] > 0 && (w[i] - w[this.parent[i]]) * this.featherSide[i] < 0) cn *= 1 - this.featherK[i];
         const ct = cn / this.aniso[i];
         const vt2 = vt / (1 + ct * dt * invM[i]);
         const vn2 = vn / (1 + cn * dt * invM[i]);
