@@ -146,7 +146,8 @@ export type Command =
   | { type: 'event'; event: EventType; x: number; y: number; radius?: number }
   | { type: 'bookmark'; id: number; on: boolean }
   | { type: 'setting'; key: string; value: unknown }
-  | { type: 'request'; what: 'save' | 'history' | 'species' | 'timeline' | 'lab' | 'diagnostics' | 'milestones' | 'specimens'; reqId: number }
+  | { type: 'request'; what: 'save' | 'history' | 'species' | 'timeline' | 'lab' | 'diagnostics' | 'milestones' | 'specimens' | 'moments'; reqId: number }
+  | { type: 'moment'; id: number; reqId: number }
   | { type: 'lineage'; id: number; reqId: number; depth?: number }
   | { type: 'record'; id: number; reqId: number }
   | { type: 'measure'; x: number; y: number; radius: number; reqId: number }

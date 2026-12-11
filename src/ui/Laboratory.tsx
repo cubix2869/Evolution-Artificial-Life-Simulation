@@ -90,9 +90,23 @@ function Events() {
 function Timeline() {
   const [d, setD] = useState<{ timeline: TimelineEntry[]; interventions: { t: number; kind: string; detail: string }[] } | null>(null);
   const [filter, setFilter] = useState<'all' | 'intervention' | 'natural'>('all');
+  const [moments, setMoments] = useState<{ id: number; t: number; label: string; kind: string }[]>([]);
   const s = useStore((st) => st.settings);
+  const toast = useStore((st) => st.toast);
+  const revisit = async (m: { id: number; t: number; label: string }) => {
+    try {
+      await saveExperiment(`${s?.name ?? 'Experiment'} · before revisiting`, false);
+      const state = await client().request<Record<string, unknown> | null>({ type: 'moment', id: m.id });
+      if (!state || (state as { error?: string }).error) throw new Error('snapshot unavailable');
+      loadExperimentState(state);
+      toast(`Revisiting ${fmtTime(m.t)}: ${m.label}. Your experiment was saved first ("before revisiting").`);
+    } catch (e) { toast(`Could not revisit: ${(e as Error).message}`, 'error'); }
+  };
   useEffect(() => {
-    const pull = () => client().request<typeof d>({ type: 'request', what: 'timeline' }).then(setD);
+    const pull = () => {
+      client().request<typeof d>({ type: 'request', what: 'timeline' }).then(setD);
+      client().request<typeof moments>({ type: 'request', what: 'moments' }).then((m) => setMoments(m ?? []));
+    };
     pull();
     const t = setInterval(pull, 2500);
     return () => clearInterval(t);
@@ -106,6 +120,21 @@ function Timeline() {
         <span style={{ flex: 1 }} />
         <button className="chip" onClick={() => downloadText(`${s?.name ?? 'experiment'}-interventions.json`, JSON.stringify({ seed: s?.seed, settings: s, interventions: d.interventions }, null, 1))}>{Icon.download}Export intervention log</button>
       </div>
+      {moments.length > 0 && (
+        <div className="card" style={{ marginBottom: 12 }}>
+          <h3><span>Moments you can revisit</span><span className="mono muted">{moments.length}</span></h3>
+          <div className="note" style={{ marginBottom: 8 }}>Snapshots taken automatically at significant events (kept for this session). Revisiting restores the exact state at that moment; your current experiment is saved first.</div>
+          <div className="list">
+            {moments.slice().reverse().map((m) => (
+              <div className="item" key={m.id} style={{ gridTemplateColumns: 'auto 1fr auto' }}>
+                <span className="t">{fmtTime(m.t)}</span>
+                <span>{m.label}</span>
+                <button className="chip" onClick={() => revisit(m)}>Revisit</button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
       <div className="list">
         {items.slice(0, 300).map((e, i) => (
           <div className="item" key={i}>

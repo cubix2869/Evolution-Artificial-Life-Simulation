@@ -151,6 +151,18 @@ test('a counterfactual fork keeps branch A running and comparable live', async (
   await page.keyboard.press('Escape');
 });
 
+test('significant moments are captured and can be revisited', async () => {
+  await page.getByText('10×', { exact: true }).first().click();
+  await tip('Laboratory').click();
+  await page.getByText('Timeline', { exact: true }).click();
+  await page.getByText('Moments you can revisit').waitFor({ timeout: 40000 });
+  await page.locator('.card', { hasText: 'Moments you can revisit' }).getByRole('button', { name: 'Revisit', exact: true }).first().click();
+  const toast = page.locator('.toast', { hasText: 'Revisiting' });
+  await toast.waitFor({ timeout: 8000 });
+  await page.locator('.topbar .live').waitFor();
+  await page.getByText('1×', { exact: true }).first().click();
+});
+
 test('ecosystem sound is off by default and toggles on and off', async () => {
   const btn = tip('Ecosystem sound');
   assert.doesNotMatch(await btn.getAttribute('class'), /\bon\b/);

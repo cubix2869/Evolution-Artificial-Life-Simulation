@@ -85,6 +85,55 @@ function sendDetail(force = false) {
   post(d);
 }
 
+// ------------------------------------------------------------ moments (replay)
+/**
+ * Snapshots taken when something significant happens (a new cluster, a body
+ * form spreading, an extinction, a generation milestone), kept gzip-compressed
+ * in memory for this session so the user can revisit them. Replay restores the
+ * exact saved state; it never runs physics backwards.
+ */
+interface Moment { id: number; t: number; label: string; kind: string; seed: string; gz: Blob | string }
+let moments: Moment[] = [];
+let momentId = 1;
+let timelineSeen = 0;
+let lastMomentT = -Infinity;
+const MAX_MOMENTS = 10;
+const MOMENT_GAP = 45; // simulated seconds between snapshots, at most
+
+async function pack(text: string): Promise<Blob | string> {
+  if (typeof CompressionStream === 'undefined') return text;
+  return new Response(new Blob([text]).stream().pipeThrough(new CompressionStream('gzip'))).blob();
+}
+async function unpack(b: Blob | string): Promise<string> {
+  return typeof b === 'string' ? b : new Response(b.stream().pipeThrough(new DecompressionStream('gzip'))).text();
+}
+
+function resetMoments(keepSeed?: string, upTo?: number) {
+  moments = keepSeed ? moments.filter((m) => m.seed === keepSeed && m.t <= (upTo ?? Infinity) + 1e-6) : [];
+  timelineSeen = sim ? sim.timeline.length : 0;
+  lastMomentT = moments.length ? moments[moments.length - 1].t : -Infinity;
+}
+
+function checkMoments() {
+  if (!sim || sim.isLab) return;
+  const tl = sim.timeline;
+  if (timelineSeen > tl.length) timelineSeen = 0; // timeline was trimmed
+  let pick: { label: string; kind: string } | null = null;
+  for (let i = timelineSeen; i < tl.length; i++) {
+    const e = tl[i];
+    if (e.kind === 'species' || e.kind === 'innovation' || e.kind === 'extinction' || e.kind === 'milestone') pick = { label: e.label, kind: e.kind };
+  }
+  timelineSeen = tl.length;
+  if (!pick || sim.time - lastMomentT < MOMENT_GAP) return;
+  lastMomentT = sim.time;
+  const m: Moment = { id: momentId++, t: sim.time, label: pick.label, kind: pick.kind, seed: sim.settings.seed, gz: '' };
+  const text = JSON.stringify(sim.serialize());
+  pack(text).then((gz) => { m.gz = gz; });
+  moments.push(m);
+  // keep the first moment and the most recent ones
+  if (moments.length > MAX_MOMENTS) moments.splice(1, 1);
+}
+
 function loop() {
   const now = performance.now();
   const elapsed = Math.min(250, now - last);
@@ -111,6 +160,7 @@ function loop() {
     if (!max) carry = Math.max(0, Math.min(10, target - steps));
   }
   if (sim) {
+    checkMoments();
     if (sim.world.terrainVersion !== terrainVersion) sendTerrain();
     if (now - lastFrame > 15) { lastFrame = now; sendFrame(); }
     if (now - lastFields > 500) { lastFields = now; sendFields(); }
@@ -129,12 +179,15 @@ ctx.onmessage = (ev: MessageEvent<Command>) => {
     switch (c.type) {
       case 'init':
         sim = new Simulation(c.settings);
+        resetMoments();
         selected = 0; sentGenomeFor = 0; terrainVersion = -1;
         post({ type: 'ready', settings: sim.settings });
         sendTerrain(); sendFields(); sendFrame();
         break;
       case 'load':
         sim = Simulation.deserialize(c.state);
+        // revisiting a moment (or loading an earlier save of the same run) keeps the moments before it
+        resetMoments(sim.settings.seed, sim.time);
         selected = 0; sentGenomeFor = 0; terrainVersion = -1;
         post({ type: 'ready', settings: sim.settings });
         sendTerrain(); sendFields(); sendFrame();
@@ -178,6 +231,13 @@ ctx.onmessage = (ev: MessageEvent<Command>) => {
       case 'setting': if (sim) sim.setSetting(c.key, c.value); break;
       case 'measure': reply(c.reqId, sim ? sim.measure(c.x, c.y, c.radius) : null); break;
       case 'region': reply(c.reqId, sim ? sim.region(c.x0, c.y0, c.x1, c.y1) : null); break;
+      case 'moment': {
+        const m = moments.find((x) => x.id === c.id);
+        if (!m || !m.gz) { reply(c.reqId, null); break; }
+        const reqId = c.reqId;
+        unpack(m.gz).then((txt) => reply(reqId, JSON.parse(txt)), (e) => reply(reqId, { error: String(e) }));
+        break;
+      }
       case 'interestTarget': reply(c.reqId, sim ? sim.interestingTarget() : null); break;
       case 'record': {
         if (!sim) { reply(c.reqId, null); break; }
@@ -199,6 +259,7 @@ ctx.onmessage = (ev: MessageEvent<Command>) => {
           case 'species': reply(c.reqId, sim.species.list); break;
           case 'timeline': reply(c.reqId, { timeline: sim.timeline, interventions: sim.interventions }); break;
           case 'milestones': reply(c.reqId, sim.milestones); break;
+          case 'moments': reply(c.reqId, moments.filter((m) => m.gz).map(({ id, t, label, kind }) => ({ id, t, label, kind }))); break;
           case 'lab': reply(c.reqId, { stats: sim.labStats, bestEver: sim.labBestEver, generation: sim.labGeneration, settings: sim.settings.lab, timer: sim.labTimer }); break;
           case 'specimens': {
             const list = Array.from(sim.ancestry.bookmarked).map((id) => {
