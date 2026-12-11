@@ -182,8 +182,8 @@ export function BottomBar() {
         ))}
       </div>
       {hud && !paused && (
-        <span className={`bstat mono tip up ${behind ? 'warn' : ''}`} data-tip="Achieved simulation speed (fixed 1/60 s steps per real second ÷ 60)" style={{ fontSize: 11 }}>
-          {hud.achievedSpeed.toFixed(hud.achievedSpeed < 10 ? 2 : 1)}×{behind ? ' · limited' : ''}
+        <span className={`bstat mono tip up ${behind ? 'warn' : ''}`} data-tip={behind ? 'Achieved speed is below the requested speed: the simulation is computing as fast as this device allows (fixed 1/60 s steps, never larger)' : 'Achieved simulation speed (fixed 1/60 s steps per real second ÷ 60)'} style={{ fontSize: 11, whiteSpace: 'nowrap' }}>
+          {hud.achievedSpeed.toFixed(hud.achievedSpeed < 10 ? 2 : 1)}×{behind ? ' ▾' : ''}
         </span>
       )}
       <span style={{ flex: 1 }} />

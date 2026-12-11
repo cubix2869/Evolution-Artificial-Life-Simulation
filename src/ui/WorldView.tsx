@@ -27,7 +27,7 @@ export function WorldView({ onRegion, onMeasure }: { onRegion: (r: RegionResult 
     window.addEventListener('resize', onResize);
     let raf = 0;
     let last = performance.now();
-    let overviewDone = false;
+    let worldKey = '';
     let lineageTimer = 0;
     let observeTimer = 0;
     const keys = new Set<string>();
@@ -36,7 +36,11 @@ export function WorldView({ onRegion, onMeasure }: { onRegion: (r: RegionResult 
       const dt = Math.min(0.1, (now - last) / 1000);
       last = now;
       const st = useStore.getState();
-      if (!overviewDone && c.terrain) { view.cam.setWorld(c.terrain.W, c.terrain.H); view.cam.overview(true); overviewDone = true; }
+      // refit the camera whenever a different world arrives (new experiment, preset or loaded save)
+      if (c.terrain) {
+        const k = `${c.terrain.seed}|${c.terrain.W}x${c.terrain.H}`;
+        if (k !== worldKey) { worldKey = k; view.cam.setWorld(c.terrain.W, c.terrain.H); view.cam.overview(true); }
+      }
       // keyboard pan
       const kp = 600 * dt;
       if (keys.size) {

@@ -584,7 +584,7 @@ export class Simulation {
     return child;
   }
 
-  kill(o: Organism, cause: DeathCause) {
+  kill(o: Organism, cause: DeathCause, leaveCarcass = true) {
     if (!o.alive) return;
     o.alive = false;
     o.cause = cause;
@@ -593,9 +593,11 @@ export class Simulation {
     if (idx >= 0) this.organisms.splice(idx, 1);
     this.byId.delete(o.id);
     this.moveAcc.delete(o.id);
-    const carcass = o.mass * ENERGY.buildPerMass * 0.6 + Math.max(0, o.energy) * 0.5;
-    this.world.addMeat(o.x, o.y, carcass, o.body.extent());
-    this.ledger.carcass += carcass;
+    if (leaveCarcass) {
+      const carcass = o.mass * ENERGY.buildPerMass * 0.6 + Math.max(0, o.energy) * 0.5;
+      this.world.addMeat(o.x, o.y, carcass, o.body.extent());
+      this.ledger.carcass += carcass;
+    }
     this.species.leave(o.speciesId, o.age, this.time);
     const sp = this.species.byId.get(o.speciesId);
     if (sp && sp.extinct && !this.isLab) this.log('extinction', `${sp.name} extinct`, `after ${(this.time - sp.founded).toFixed(0)} s, peak ${sp.peak}`);
@@ -708,7 +710,8 @@ export class Simulation {
   }
 
   private placeLab(genomes: Genome[], parents: (Organism | null)[]) {
-    for (const o of this.organisms.slice()) this.kill(o, 'age');
+    // trial individuals are retired, not killed: no carcasses in the arena
+    for (const o of this.organisms.slice()) this.kill(o, 'age', false);
     const n = genomes.length;
     const cols = Math.ceil(Math.sqrt(n * 1.5));
     const spacing = 150;

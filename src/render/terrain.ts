@@ -33,7 +33,7 @@ export class TerrainLayers {
   grain: HTMLCanvasElement;
   scale: number;
   waterLevel = NaN;
-  rockVersion = -1;
+  rockKey = '';
   overlayKey = '';
 
   constructor(t: TerrainMsg) {
@@ -131,8 +131,9 @@ export class TerrainLayers {
 
   buildRocks() {
     const { t } = this;
-    if (this.rockVersion === t.version && this.rocks.width) return;
-    this.rockVersion = t.version;
+    const key = `${t.seed}|${t.W}x${t.H}|${t.style}|${t.version}`;
+    if (this.rockKey === key && this.rocks.width) return;
+    this.rockKey = key;
     const s = this.scale;
     const c = this.rocks;
     c.width = Math.round(t.W * s); c.height = Math.round(t.H * s);

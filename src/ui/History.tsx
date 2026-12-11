@@ -113,7 +113,14 @@ function Lineage() {
     }
   }, [layout, data]);
 
-  if (!selectedId) return <div className="note">Select an organism (click it in the world) to trace its lineage from its founder to its living descendants.</div>;
+  if (!selectedId) return (
+    <div className="note">
+      Select an organism (click it in the world) to trace its lineage from its founder to its living descendants.
+      <div style={{ marginTop: 12 }}>
+        <button className="chip" onClick={() => client().request<{ id: number; reason: string } | null>({ type: 'interestTarget' }).then((t) => { if (t) select(t.id); })}>Trace a notable living lineage</button>
+      </div>
+    </div>
+  );
   if (!data) return <div className="note">Loading lineage…</div>;
   const focus = layout?.byId.get(data.focus);
   return (
