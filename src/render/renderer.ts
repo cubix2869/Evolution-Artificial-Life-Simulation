@@ -357,18 +357,22 @@ export class Renderer {
         const bx = s.x - Math.cos(s.a) * s.len * 0.5, by = s.y - Math.sin(s.a) * s.len * 0.5;
         ctx.beginPath(); ctx.arc(bx, by, Math.max(0.6, s.rad * 0.38), 0, TAU); ctx.fill();
       }
-      // carnivore mouthparts: small paired mandible marks at the head proportional to diet
-      if (diet > 0.35) {
-        const s = segs[0];
-        const hx = s.x + Math.cos(s.a) * (s.len * 0.5 + s.rad * 0.6), hy = s.y + Math.sin(s.a) * (s.len * 0.5 + s.rad * 0.6);
-        ctx.strokeStyle = `hsla(${hue},${sat}%,${light * 0.4}%,${0.4 + diet * 0.5})`;
-        ctx.lineWidth = 0.7;
-        for (const side of [-1, 1]) {
-          ctx.beginPath();
-          ctx.moveTo(hx, hy);
-          ctx.lineTo(hx + Math.cos(s.a + side * 0.6) * s.rad * diet, hy + Math.sin(s.a + side * 0.6) * s.rad * diet);
-          ctx.stroke();
-        }
+    }
+    // carnivore mouthparts, drawn at every level of detail so predators are recognisable:
+    // paired warm-tinted mandibles ahead of the head, longer and brighter with more carnivory
+    if (diet > 0.35) {
+      const s = segs[0];
+      const k = (diet - 0.35) / 0.65;
+      const hx = s.x + Math.cos(s.a) * (s.len * 0.5 + s.rad * 0.7), hy = s.y + Math.sin(s.a) * (s.len * 0.5 + s.rad * 0.7);
+      const L = s.rad * (0.7 + 0.9 * k);
+      ctx.strokeStyle = `hsla(12,72%,${58 + 10 * k}%,${0.55 + 0.4 * k})`;
+      ctx.lineWidth = Math.max(0.9 / zoom, s.rad * 0.24);
+      for (const side of [-1, 1]) {
+        const ox = hx + Math.cos(s.a + side * 1.2) * s.rad * 0.45, oy = hy + Math.sin(s.a + side * 1.2) * s.rad * 0.45;
+        ctx.beginPath();
+        ctx.moveTo(ox, oy);
+        ctx.quadraticCurveTo(ox + Math.cos(s.a + side * 0.5) * L * 0.7, oy + Math.sin(s.a + side * 0.5) * L * 0.7, ox + Math.cos(s.a - side * 0.35) * L, oy + Math.sin(s.a - side * 0.35) * L);
+        ctx.stroke();
       }
     }
     // neural nucleus: small luminous body in the head segment
