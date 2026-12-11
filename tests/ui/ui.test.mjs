@@ -102,9 +102,10 @@ test('selecting an organism shows its real data in the inspector', async () => {
     await page.getByText('Trace a notable living lineage').click();
     await head.waitFor({ timeout: 2500 }).catch(() => {});
   }
-  assert.match(await head.innerText(), /ORG-\d{6}/);
+  // the header can render a moment before the organism's data arrives
+  await page.locator('.inspector .insp-head', { hasText: /ORG-\d{6}/ }).waitFor({ timeout: 5000 });
   // status is real data: alive, or dead if it died in the meantime
-  assert.match(await head.innerText(), /Alive|Dead|died/i);
+  await page.locator('.inspector .insp-head', { hasText: /Alive|Dead|died/i }).waitFor({ timeout: 5000 });
   await page.keyboard.press('Escape'); // close panel
   await page.keyboard.press('Escape'); // clear selection
   await page.waitForTimeout(300);
@@ -240,6 +241,21 @@ test('a saved experiment loads back from the stored list after switching experim
   const gen = Number(await page.locator('.topbar .stat', { hasText: 'Trial gen' }).locator('.mono').innerText());
   assert.ok(gen >= savedGen);
   await page.keyboard.press('Escape');
+});
+
+test('the best laboratory organism can be released into a new ecosystem', async () => {
+  await tip('Laboratory').click();
+  await page.getByRole('button', { name: 'Trial', exact: true }).click();
+  const release = page.getByRole('button', { name: 'Release into new ecosystem', exact: true });
+  await page.waitForFunction(() => [...document.querySelectorAll('button')].some((b) => b.textContent === 'Release into new ecosystem' && !b.disabled), null, { timeout: 15000 });
+  await release.click();
+  await page.locator('.topbar .live', { hasText: 'LIVE' }).waitFor({ timeout: 15000 });
+  await page.keyboard.press('Escape');
+  // 80 founders plus 16 copies of the laboratory organism
+  await page.waitForFunction(() => {
+    const b = [...document.querySelectorAll('.bstat')].find((e) => e.textContent.startsWith('Population'));
+    return b && Number(b.querySelector('b').textContent) >= 92;
+  }, null, { timeout: 10000 });
 });
 
 test('no uncaught page errors occurred', () => {
