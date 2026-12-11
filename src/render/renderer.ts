@@ -134,7 +134,7 @@ export class Renderer {
     ctx.fillStyle = '#0B0F12';
     ctx.fillRect(-2000, -2000, t.W + 4000, t.H + 4000);
     ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = 'high';
+    ctx.imageSmoothingQuality = 'low'; // bilinear: 'high' filtering of full-screen layers every frame is costly
     ctx.drawImage(L.ground, 0, 0, t.W, t.H);
     // vegetation & carrion (one pre-composited layer)
     ctx.drawImage(L.food, 0, 0, t.W, t.H);
