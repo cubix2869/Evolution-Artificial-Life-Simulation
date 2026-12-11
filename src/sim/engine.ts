@@ -135,7 +135,6 @@ export class Simulation {
   private nbBuf: Organism[] = [];
   private nbOut: Neighbor[] = [];
   /** Accumulated mechanical energy per organism since the last neural tick. */
-  private moveAcc = new Map<number, number>();
 
   constructor(settings: SimSettings, opts: { empty?: boolean } = {}) {
     this.settings = structuredCloneSafe(settings);
@@ -298,7 +297,7 @@ export class Simulation {
     for (const o of this.organisms) {
       o.body.touch.fill(0);
       const e = o.physics(dt, w);
-      this.moveAcc.set(o.id, (this.moveAcc.get(o.id) ?? 0) + e);
+      o.moveAcc += e;
     }
     this.updateBounds();
     this.resolveContacts(dt);
@@ -562,8 +561,8 @@ export class Simulation {
     for (const o of this.organisms) {
       o.age += dt;
       const g = o.genome.bio;
-      const move = this.moveAcc.get(o.id) ?? 0;
-      this.moveAcc.set(o.id, 0);
+      const move = o.moveAcc;
+      o.moveAcc = 0;
       const ci = w.idx(o.x, o.y);
       const temp = w.temperatureAt(ci);
       const dev = Math.max(0, Math.abs(temp - g.tempOpt) - g.tempTol);
@@ -752,7 +751,6 @@ export class Simulation {
     const idx = this.organisms.indexOf(o);
     if (idx >= 0) this.organisms.splice(idx, 1);
     this.byId.delete(o.id);
-    this.moveAcc.delete(o.id);
     if (leaveCarcass) {
       const carcass = o.mass * ENERGY.buildPerMass * 0.6 + Math.max(0, o.energy) * 0.5;
       this.world.addMeat(o.x, o.y, carcass, o.body.extent());
@@ -1231,7 +1229,7 @@ export class Simulation {
           target: Array.from(o.body.target), input: Array.from(o.brain.input), output: Array.from(o.brain.output),
           effort: o.effort, feed: o.feed, repro: o.repro, signal: o.signal, stress: o.stress,
           lastAttacked: o.lastAttacked, attackedBy: o.attackedBy, lastIntake: o.lastIntake, speed: o.speed,
-          moveAcc: this.moveAcc.get(o.id) ?? 0,
+          moveAcc: o.moveAcc,
           prevHidden: Array.from(o.brain.prevHidden), resistance: o.body.resistance, torque: Array.from(o.body.torque), touch: Array.from(o.body.touch),
           lastWork: o.body.lastWork, lastEffort: o.body.lastEffort, drainOther: o.drainOther, drainStress: o.drainStress, growth: o.growth,
         },
@@ -1302,7 +1300,7 @@ export class Simulation {
         if (rt.output?.length === o.brain.output.length) o.brain.output.set(rt.output);
         o.effort = rt.effort; o.feed = rt.feed; o.repro = rt.repro; o.signal = rt.signal; o.stress = rt.stress;
         o.lastAttacked = rt.lastAttacked; o.attackedBy = rt.attackedBy; o.lastIntake = rt.lastIntake; o.speed = rt.speed;
-        if (rt.moveAcc) sim.moveAcc.set(o.id, rt.moveAcc);
+        o.moveAcc = rt.moveAcc ?? 0;
         if (rt.prevHidden?.length === o.brain.prevHidden.length) o.brain.prevHidden.set(rt.prevHidden);
         if (rt.torque?.length === o.body.n) o.body.torque.set(rt.torque);
         if (rt.touch?.length === o.body.n) o.body.touch.set(rt.touch);

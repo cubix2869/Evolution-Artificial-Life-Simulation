@@ -64,7 +64,7 @@ These were measured in Node on the development container. A desktop browser work
 | --- | --- | --- | --- | --- |
 | 80 | 0.7 | ~24× | 3.0 MB | — |
 | 160 | 1.9 | ~9× | 4.7 MB | — |
-| 320 (ceiling) | 2.7–3.3 | ~5–6× | 6.2 MB | 2.5 MB |
+| 320 (ceiling) | 1.8–2.3 | ~7–9× | 6.2 MB | 2.5 MB |
 
 In headless Chrome with software GL, the app reached about 4–5× at 320 organisms, and the HUD reported the shortfall. Physics (contacts plus joint solving) is about 60% of step time, and sensing plus neural is about 15%.
 
@@ -92,6 +92,6 @@ A long run of GENESIS (seed `probe-1`, 900 simulated seconds) produced real cons
 ## Remaining work
 
 1. Help non-vermiform body plans survive the first sweep. Equal founder size and crowding disease were tested (see above). Thicket snagging was also tested. Vermiforms win on intake per unit of feeding time (see above). A fair counterweight would be one that rewards compact bodies for something real, such as defence against predators or turning in tight spaces.
-2. Optimise physics further. Joint matrices, segment trig and the spatial grid are already cached; what remains is genuine contact work (about 780 touching body pairs at 320 organisms, because populations clump). Options: fewer solver iterations for small bodies, sleeping contacts, or moving physics to WebAssembly. Target 10× at 320 organisms.
+2. Optimise physics further. Joint matrices, segment trig, the spatial grid and tight centroid bounding circles for the contact and obstacle broad phase are in place (each change was checked to give bit-identical results); what remains is genuine contact work (about 780 touching body pairs at 320 organisms, because populations clump). Options: fewer solver iterations for small bodies, sleeping contacts, or moving physics to WebAssembly. Target 10× at 320 organisms.
 3. Developmental growth scales the whole body; adding new segments during development is not done. A dedicated limb-duplication mutation would also help morphological innovation.
 4. Test on real phones and tablets.

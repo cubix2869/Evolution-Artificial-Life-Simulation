@@ -98,6 +98,8 @@ export class Organism {
   growth = 1;
   /** Bounding circle around the segment centroid (contact broad phase; rebuilt every step). */
   bcx = 0; bcy = 0; bcr = 0;
+  /** Movement energy accumulated since the last biology update. */
+  moveAcc = 0;
   private prevX: number;
   private prevY: number;
   private jointIn: number[] = [];
