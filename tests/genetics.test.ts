@@ -157,3 +157,15 @@ describe('limb duplication', () => {
     expect(found).toBeGreaterThan(0);
   });
 });
+
+describe('json patches', () => {
+  it('turn one value into another exactly, including added, removed and resized parts', async () => {
+    const { diffJSON, applyPatch } = await import('../src/sim/patch');
+    const a = { x: 1, arr: [1, 2, 3], o: { p: 0.1, q: 'a' }, list: [{ k: 1 }, { k: 2 }], gone: true };
+    const b = { x: 1, arr: [1, 5], o: { p: 0.30000000000000004, q: 'a', r: null }, list: [{ k: 1 }, { k: 2 }, { k: 3, m: [1] }] };
+    const ops = diffJSON(a, b);
+    expect(applyPatch(a, ops)).toEqual(b);
+    expect(a.arr).toEqual([1, 2, 3]); // base untouched
+    expect(diffJSON(b, b)).toEqual([]);
+  });
+});

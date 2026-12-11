@@ -71,6 +71,20 @@ describe('simulation engine', () => {
     expect(back.organisms.map((o) => o.energy)).toEqual(sim.organisms.map((o) => o.energy));
   }, 60000);
 
+  it('stores dead ancestors as changes from their parent and restores every lineage genome exactly', () => {
+    const sim = new Simulation(small('anc'));
+    run(sim, 40);
+    const d = sim.serialize();
+    const recs = d.ancestry.records as { id: number; genome: unknown; gd?: unknown }[];
+    expect(recs.some((r) => r.gd)).toBe(true);
+    const back = Simulation.deserialize(JSON.parse(JSON.stringify(d)));
+    for (const [id, r] of sim.ancestry.records) expect(JSON.parse(JSON.stringify(back.ancestry.get(id)!.genome))).toEqual(JSON.parse(JSON.stringify(r.genome)));
+    // and the whole saved state matches after continuing, ancestry included
+    run(sim, 5); run(back, 5);
+    const strip = (x: unknown) => JSON.stringify(x).replace(/"savedAt":\d+/, '');
+    expect(strip(back.serialize())).toBe(strip(sim.serialize()));
+  }, 90000);
+
   it('rejects files that are not experiments or are from a newer version', () => {
     expect(() => Simulation.deserialize({ hello: 1 })).toThrow();
     const sim = new Simulation(small('ver'));

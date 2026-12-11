@@ -1,4 +1,5 @@
 import { Ancestry, LineageRecord } from './ancestry';
+import { applyPatch, diffJSON, PatchOp } from './patch';
 import { PHYS } from './body';
 import { SimSettings } from './config';
 import {
@@ -14,7 +15,8 @@ import { Rng } from './rng';
 import { SpeciesRegistry } from './species';
 import { CELL, EVENT_INFO, EventType, KMAX, ROCK_RADIUS, World } from './world';
 
-export const SAVE_VERSION = 1;
+/** v2: ancestry genomes may be stored as patches against the parent's genome. */
+export const SAVE_VERSION = 2;
 /** Birth size and growth increment for developmental growth. */
 const DEV_BIRTH_SCALE = 0.6;
 const DEV_STEP = 0.05;
@@ -1264,7 +1266,8 @@ export class Simulation {
       innovations: this.innovations,
       species: this.species.serialize(),
       // living organisms' genomes are already stored above: don't store them twice
-      ancestry: (() => { const a = this.ancestry.serialize(); a.records = a.records.map((r) => (this.byId.has(r.id) ? { ...r, genome: null as unknown as Genome } : r)); return a; })(),
+      // and dead ancestors' genomes are stored as changes from their parent's genome
+      ancestry: this.serializeAncestry(),
       history: this.history.serialize(),
       interventions: this.interventions,
       timeline: this.timeline,
@@ -1273,6 +1276,63 @@ export class Simulation {
       scheduledDone: Array.from(this.scheduledDone),
       lab: { spin: Array.from(this.labSpin.entries()), generation: this.labGeneration, timer: this.labTimer, stats: this.labStats, bestEver: this.labBestEver, heading: this.labHeading, target: this.labTarget },
     };
+  }
+
+  /**
+   * Ancestry records for a save. Living organisms' genomes are stored with the
+   * organisms, so their records carry none. A dead ancestor whose parent's
+   * record is also in the save is stored as a patch against the parent's
+   * record genome (`gd`), which
+   * makes a long run's ancestry several times smaller. Restores exactly.
+   */
+  private serializeAncestry() {
+    const a = this.ancestry.serialize();
+    const norm = new Map<number, unknown>();
+    const plain = (id: number): unknown => {
+      let v = norm.get(id);
+      if (v === undefined) {
+        // the record's rounded copy (also what a living organism's record is rebuilt to on load)
+        const g = this.ancestry.get(id)?.genome;
+        if (!g) return undefined;
+        v = JSON.parse(JSON.stringify(g));
+        norm.set(id, v);
+      }
+      return v;
+    };
+    const records: (LineageRecord & { gd?: [number, PatchOp[]] })[] = a.records.map((r) => {
+      if (this.byId.has(r.id)) return { ...r, genome: null as unknown as Genome };
+      if (!r.genome || !r.parentId) return r;
+      const base = plain(r.parentId);
+      if (base === undefined) return r;
+      try {
+        const ops = diffJSON(base, plain(r.id));
+        return { ...r, genome: null as unknown as Genome, gd: [r.parentId, ops] };
+      } catch { return r; }
+    });
+    return { ...a, records };
+  }
+
+  /** Rebuilds delta-coded ancestry genomes (see serializeAncestry) in place. */
+  private static resolveAncestryDeltas(d: ReturnType<Simulation['serialize']>) {
+    const recs = d.ancestry?.records as (LineageRecord & { gd?: [number, PatchOp[]] })[] | undefined;
+    if (!recs || !recs.some((r) => r.gd)) return;
+    const genomes = new Map<number, unknown>();
+    for (const o of d.organisms) if (isGenomeLike(o.genome)) genomes.set(o.id, serializeGenome(o.genome));
+    for (const r of recs) if (r.genome) genomes.set(r.id, r.genome);
+    // parents almost always have lower ids, so one ordered pass usually resolves everything
+    let pending = recs.filter((r) => r.gd).sort((x, y) => x.id - y.id);
+    while (pending.length) {
+      const next: typeof pending = [];
+      for (const r of pending) {
+        const base = genomes.get(r.gd![0]);
+        if (base === undefined) { next.push(r); continue; }
+        r.genome = applyPatch(base, r.gd![1]) as Genome;
+        delete r.gd;
+        genomes.set(r.id, r.genome);
+      }
+      if (next.length === pending.length) throw new Error('Save file is incomplete or corrupted (missing ancestral genome).');
+      pending = next;
+    }
   }
 
   static deserialize(raw: unknown): Simulation {
@@ -1287,6 +1347,7 @@ export class Simulation {
     sim.time = d.time; sim.stepCount = d.stepCount; sim.nextOrgId = d.nextOrgId;
     sim.world = World.deserialize(d.world);
     sim.species = SpeciesRegistry.deserialize(d.species);
+    Simulation.resolveAncestryDeltas(d);
     sim.ancestry = Ancestry.deserialize(d.ancestry);
     sim.history = History.deserialize(d.history);
     sim.interventions = d.interventions ?? [];
@@ -1337,7 +1398,8 @@ export class Simulation {
       sim.organisms.push(o);
       sim.byId.set(o.id, o);
       const rec = sim.ancestry.get(o.id);
-      if (rec && !rec.genome) rec.genome = o.genome;
+      // records hold the rounded copy made at birth (see addRecord), not the exact genome
+      if (rec && !rec.genome) rec.genome = serializeGenome(o.genome);
       if (sim.isLab && !sim.labSpin.has(o.id)) sim.labSpin.set(o.id, 0);
     }
     if (!d.forms) for (const o of sim.organisms) {
