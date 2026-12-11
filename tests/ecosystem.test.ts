@@ -113,7 +113,7 @@ describe('world', () => {
 describe('climate drift', () => {
   it('is off by default, changes temperature and moisture slowly when on, and survives a save', () => {
     const s = getPreset('genesis').build();
-    const off = new World({ ...s.world, width: 320, height: 320 }, new Rng('cd'));
+    const off = new World({ ...s.world, width: 320, height: 320, climateDrift: undefined }, new Rng('cd'));
     const on = new World({ ...s.world, width: 320, height: 320, climateDrift: 1 }, new Rng('cd'));
     const temps: number[] = [], moist: number[] = [];
     for (let t = 0; t <= 6000; t += 60) {
