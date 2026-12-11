@@ -18,10 +18,11 @@ Other scripts:
 | `npm run build` | Type-check (`tsc`) and produce a static build in `dist/` |
 | `npm run preview` | Serve the production build locally |
 | `npm test` | Run the vitest suite (physics, genetics, neural, metabolism, evolution, persistence) |
+| `npm run test:ui` | Browser UI tests (Playwright + local Chrome; run `npm run build` first; set `CHROME_PATH` if Chrome isn't at `/usr/bin/google-chrome`) |
 | `npm run typecheck` | Type-check only |
 | `npx tsx scripts/run.ts genesis 600` | Headless run of a preset for 600 simulated seconds, printing population statistics every 30 s |
 | `npx tsx scripts/prof.ts` | Measure milliseconds per simulation step at the population ceiling |
-| `node scripts/tour.mjs` | Screenshot tour of the built app (needs `npm run preview` running and a local Chrome) |
+| `node scripts/tour.mjs` / `node scripts/mobile.mjs` | Screenshot tours of the built app on desktop and phone (need `npm run preview` running and a local Chrome) |
 
 Requires Node 20 or newer.
 

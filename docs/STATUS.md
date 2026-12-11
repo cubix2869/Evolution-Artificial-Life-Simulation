@@ -47,6 +47,8 @@ Last updated: 2026-12-11. Section numbers refer to the EVOLUTION master specific
 
 **Preset runs** (headless, 300–900 simulated seconds): GENESIS, FROST, SCARCITY, THE DIVIDE, ARCHIPELAGO and AFTERMATH all sustain themselves without relying on immigration. SCARCITY was retuned after it collapsed to the immigration floor; it now goes through a hard bottleneck (about 17 organisms) and recovers. ARCHIPELAGO was retuned after its boom-and-bust cycles hit the floor; it now cycles between about 75 and 320. AFTERMATH survives its scheduled drought.
 
+**Browser UI tests** (`npm run test:ui`, 10 passing): the intro is skippable with Escape; the clock advances with no panels open; Space pauses and resumes; `+`/`-` change speed; number keys switch overlays; toolbar panels open and close with Escape; typing in a text field does not trigger shortcuts; selecting an organism shows its real specimen code and status, and Escape clears it; importing a corrupted file shows a readable error; no uncaught page errors.
+
 **Verified manually in a headless browser** (`scripts/shot.mjs`, `scripts/tour.mjs`): the intro, onboarding, inspector tabs, every panel, the events popover, the ecological overlay, the experiment picker, and lab mode. No console errors were logged.
 
 ## Measurements
@@ -57,7 +59,7 @@ These were measured in Node on the development container. A desktop browser work
 | --- | --- | --- | --- | --- |
 | 80 | 0.7 | ~24× | 3.0 MB | — |
 | 160 | 1.9 | ~9× | 4.7 MB | — |
-| 320 (ceiling) | 3.0–3.6 | ~5× | 6.2 MB | 2.5 MB |
+| 320 (ceiling) | 2.7–3.3 | ~5–6× | 6.2 MB | 2.5 MB |
 
 In headless Chrome with software GL, the app reached about 4–5× at 320 organisms, and the HUD reported the shortfall. Physics (contacts plus joint solving) is about 60% of step time, and sensing plus neural is about 15%.
 
@@ -66,21 +68,20 @@ A long run of GENESIS (seed `probe-1`, 900 simulated seconds) produced real cons
 ## Partially implemented
 
 - **Species diversity over long runs:** competitive sweeps still often leave one dominant lineage after about 10 minutes. The cluster threshold was lowered from 0.42 to 0.30 after measuring that drift from a cluster representative stays below 0.39 for the first 600 s. New clusters now form during a run (three in the first 600 s of GENESIS seed `probe-1`, including a split from the dominant lineage), but niche differentiation such as stronger temperature specialisation would help keep several lineages coexisting.
+- **Predation:** one progenitor lineage now starts omnivorous so carnivory is present from the start. Bites need head contact and a feeding signal, so predation stays rare (in GENESIS about 0.1% of energy intake over 900 s). Evolved hunting would need stronger prey-tracking pressure.
 - **Chemical communication:** organisms emit a signal that diffuses as scent and can be sensed, but no experiment shows evolved signalling behaviour yet.
 - **Sexual reproduction** works and is tested for validity, but it is off by default and has not been studied over long runs.
-- **Mobile and touch:** pinch zoom and pan work, but the layout is designed for desktop and is cramped on phones.
+- **Phones:** below 640 px wide, panels fill the screen next to the toolbar, charts stack in one column, tabs and the bottom bar scroll sideways, and the inspector becomes a bottom sheet. Pinch zoom and pan work. Checked in screenshots at 390×844; not tested on a real device.
 
 ## Known limitations
 
 - The population ceiling (320 by default) is a computational limit, and booming populations reach it during growth phases. The HUD shows `CAP`, and its tooltip explains that reproduction is being delayed.
 - The 2.5D world has no vertical dimension. Water and rocks change resistance and block movement, but organisms cannot climb.
-- Interface checks are manual (screenshots). There are no automated UI tests.
 - Saves are 2–3 MB each when compressed. Browsers without `CompressionStream` store raw JSON (about 6 MB at the ceiling).
 
 ## Remaining work
 
 1. Improve long-run coexistence of lineages, for example with niche partitioning or spatial isolation in GENESIS.
-2. Optimise physics further: SIMD-friendly segment arrays and fewer solver iterations for small bodies, aiming for 10× at 320 organisms.
+2. Optimise physics further. Joint matrices, segment trig and the spatial grid are already cached; what remains is genuine contact work (about 780 touching body pairs at 320 organisms, because populations clump). Options: fewer solver iterations for small bodies, sleeping contacts, or moving physics to WebAssembly. Target 10× at 320 organisms.
 3. Optional appendix features not started: ecosystem sound, replay, developmental morphology and counterfactual branching (forking from a save covers part of this). A dedicated limb-duplication mutation would also help morphological innovation.
-4. Automated UI tests with Playwright for controls, shortcuts and error states.
-5. Responsive layout for small screens.
+4. Test on real phones and tablets.

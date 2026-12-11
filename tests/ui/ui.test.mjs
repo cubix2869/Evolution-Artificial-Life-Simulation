@@ -1,0 +1,125 @@
+// Browser UI tests (node:test + playwright-core). Run with `npm run test:ui`:
+// builds nothing itself; expects `dist/` to exist and starts `vite preview` on port 4179.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
+import { chromium } from 'playwright-core';
+
+const PORT = 4179;
+const URL = `http://localhost:${PORT}/`;
+const CHROME = process.env.CHROME_PATH ?? '/usr/bin/google-chrome';
+let server, browser, page;
+const errors = [];
+
+before(async () => {
+  server = spawn('npx', ['vite', 'preview', '--port', String(PORT), '--strictPort', '--bypass-lock'], { stdio: 'ignore' });
+  for (let i = 0; i < 60; i++) { try { if ((await fetch(URL)).ok) break; } catch {} await new Promise((r) => setTimeout(r, 250)); }
+  browser = await chromium.launch({ executablePath: CHROME, args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
+  page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.addInitScript(() => localStorage.setItem('evolution.onboarded', '1'));
+  await page.goto(URL);
+});
+after(async () => { await browser?.close(); server?.kill(); });
+
+const tip = (t) => page.locator(`[data-tip^="${t}"]`).first();
+const live = () => page.locator('.topbar .live').innerText();
+
+test('intro shows the title and Escape enters the laboratory view', async () => {
+  await page.getByText('EVOLUTION', { exact: true }).first().waitFor();
+  await page.waitForTimeout(800);
+  await page.keyboard.press('Escape');
+  await page.locator('.topbar .live').waitFor({ timeout: 10000 });
+  await page.locator('.bottombar').waitFor();
+});
+
+test('the simulation clock advances with no panels open', async () => {
+  const clock = page.locator('.topbar .mono').last();
+  const a = await clock.innerText();
+  await page.waitForTimeout(2200);
+  assert.notEqual(await clock.innerText(), a);
+});
+
+test('Space pauses and resumes', async () => {
+  await page.keyboard.press('Space');
+  await page.waitForTimeout(200);
+  assert.match(await live(), /PAUSED/);
+  await page.keyboard.press('Space');
+  await page.waitForTimeout(200);
+  assert.doesNotMatch(await live(), /PAUSED/);
+});
+
+test('+ and - change the requested speed', async () => {
+  const on = () => page.locator('.speeds .sbtn.on').innerText();
+  assert.equal(await on(), '1×');
+  await page.keyboard.press('+');
+  await page.waitForTimeout(150);
+  assert.equal(await on(), '2×');
+  await page.keyboard.press('-');
+  await page.waitForTimeout(150);
+  assert.equal(await on(), '1×');
+});
+
+test('number keys switch overlays and the bottom bar reflects it', async () => {
+  await page.keyboard.press('2');
+  await page.waitForTimeout(150);
+  assert.equal(await page.locator('.obtn.on').innerText(), 'Energy');
+  await page.keyboard.press('1');
+  await page.waitForTimeout(150);
+  assert.equal(await page.locator('.obtn.on').innerText(), 'Natural');
+});
+
+test('toolbar opens a panel and Escape closes it', async () => {
+  await tip('Observation').click();
+  await page.getByText('Observation records').waitFor();
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(300);
+  assert.equal(await page.getByText('Observation records').count(), 0);
+});
+
+test('typing in a text field does not trigger shortcuts', async () => {
+  await tip('New experiment').click();
+  const seed = page.locator('.drawer input[type="text"], .drawer input:not([type])').nth(1);
+  await seed.click();
+  await seed.fill('');
+  await page.keyboard.type('a 2 h');
+  assert.equal(await seed.inputValue(), 'a 2 h');
+  assert.doesNotMatch(await live(), /PAUSED/);
+  assert.equal(await page.locator('.obtn.on').innerText(), 'Natural');
+  await page.keyboard.press('Escape'); // blur is not enough: Escape in an input is ignored by design
+  await page.locator('.drawer .x, .drawer [aria-label="Close"], .drawer button:has(svg)').first().click().catch(() => {});
+  await page.mouse.click(1300, 450);
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(300);
+});
+
+test('selecting an organism shows its real data in the inspector', async () => {
+  await tip('Evolutionary history').click();
+  await page.getByText('Trace a notable living lineage').click();
+  const head = page.locator('.inspector .insp-head');
+  await head.waitFor({ timeout: 5000 });
+  assert.match(await head.innerText(), /ORG-\d{6}/);
+  assert.match(await head.innerText(), /Alive/);
+  await page.keyboard.press('Escape'); // close panel
+  await page.keyboard.press('Escape'); // clear selection
+  await page.waitForTimeout(300);
+  assert.equal(await page.locator('.inspector').count(), 0);
+});
+
+test('importing a corrupted experiment file shows an understandable error', async () => {
+  const bad = '/tmp/evolution-bad-save.json';
+  writeFileSync(bad, '{"format":"evolution-experiment","version":1,"settings":null}');
+  await tip('Laboratory').click();
+  await page.getByText('Save & export', { exact: true }).click();
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByText('Import file').click();
+  await (await chooser).setFiles(bad);
+  const toast = page.locator('.toast.error');
+  await toast.waitFor({ timeout: 5000 });
+  assert.match(await toast.innerText(), /corrupt|incomplete|failed/i);
+});
+
+test('no uncaught page errors occurred', () => {
+  assert.deepEqual(errors, []);
+});
