@@ -73,7 +73,7 @@ export function AnalyticsPanel() {
     return [tEnd - win, tEnd];
   }, [win, data]);
 
-  const annotations: Annotation[] = useMemo(() => (data?.timeline ?? []).filter((e) => e.kind === 'event' || e.kind === 'intervention' || e.kind === 'extinction').map((e) => ({ t: e.t, label: `${e.label}${e.detail ? ' · ' + e.detail : ''}`, color: e.kind === 'intervention' ? '#D7A568' : e.kind === 'extinction' ? '#535D68' : '#C96A72' })), [data]);
+  const annotations: Annotation[] = useMemo(() => (data?.timeline ?? []).filter((e) => e.kind === 'event' || e.kind === 'intervention' || e.kind === 'extinction' || e.kind === 'innovation').map((e) => ({ t: e.t, label: `${e.label}${e.detail ? ' · ' + e.detail : ''}`, color: e.kind === 'intervention' ? '#D7A568' : e.kind === 'extinction' ? '#535D68' : e.kind === 'innovation' ? '#8BB8AE' : '#C96A72' })), [data]);
 
   if (hud?.mode === 'lab') return <LabAnalytics />;
   if (!data) return <div className="note">Loading records…</div>;
@@ -115,7 +115,7 @@ export function AnalyticsPanel() {
         <button className="chip" onClick={() => downloadText(`${settings?.name ?? 'experiment'}-history.csv`, toCSV(h), 'text/csv')}>{Icon.download}CSV</button>
       </div>
       <div className="note" style={{ marginBottom: 12 }}>
-        All series are measured from the running simulation, sampled each simulated second and averaged into {h.interval}s bins (older data is merged to keep memory bounded). Dashed vertical lines mark events (coral), interventions (amber) and extinctions (grey). Temporal coincidence does not establish causation.
+        All series are measured from the running simulation, sampled each simulated second and averaged into {h.interval}s bins (older data is merged to keep memory bounded). Dashed vertical lines mark events (coral), interventions (amber), extinctions (grey) and body-form innovations that spread (teal). Temporal coincidence does not establish causation.
       </div>
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 14 }}>
         <span className="label">Compare with</span>

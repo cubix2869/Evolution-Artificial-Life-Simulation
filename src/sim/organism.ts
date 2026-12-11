@@ -92,6 +92,8 @@ export class Organism {
   speed = 0;
   /** Cached body extent for the current step (set by the engine). */
   ext = 0;
+  /** Cached body-form signature (innovation tracker). */
+  formKey = '';
   private prevX: number;
   private prevY: number;
   private jointIn: number[] = [];

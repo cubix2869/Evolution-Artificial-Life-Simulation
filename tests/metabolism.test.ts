@@ -126,3 +126,26 @@ describe('evolution', () => {
     }
   }, 120000);
 });
+
+import { formKey } from '../src/sim/engine';
+import { mutateGenome } from '../src/sim/mutation';
+import { cloneGenome } from '../src/sim/genome';
+describe('morphological innovation tracker', () => {
+  it('reports a new body form only once it has spread to 12 living carriers', () => {
+    const sim = new Simulation(world('innov', { pop: 20 }));
+    const parent = sim.organisms[0];
+    const known = new Set(sim.organisms.map((o) => formKey(o.genome)));
+    // find a structurally new descendant form
+    let g = cloneGenome(parent.genome);
+    for (let k = 0; k < 400 && known.has(formKey(g)); k++) g = mutateGenome(g, sim.rng, sim.ids, { rate: 3, intensity: 2, structural: true });
+    expect(known.has(formKey(g))).toBe(false);
+    g.generation = parent.genome.generation + 1;
+    for (let k = 0; k < 11; k++) sim.addOrganism(cloneGenome(g), parent.x + k * 20, parent.y, 0, parent, false, 0.6);
+    expect(sim.innovations.length).toBe(0); // 11 carriers: not yet an innovation
+    sim.addOrganism(cloneGenome(g), parent.x, parent.y + 30, 0, parent, false, 0.6);
+    expect(sim.innovations.length).toBe(1);
+    expect(sim.innovations[0].text).toMatch(/12 living carriers/);
+    sim.addOrganism(cloneGenome(g), parent.x, parent.y + 60, 0, parent, false, 0.6);
+    expect(sim.innovations.length).toBe(1); // reported once
+  });
+});

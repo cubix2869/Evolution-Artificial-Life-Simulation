@@ -27,8 +27,12 @@ export function App() {
   useEffect(() => {
     const c = client();
     let lastHud = 0;
+    let seenInnovations = -1; // -1: not yet known for this experiment
     c.onHud = (h) => {
       const now = performance.now();
+      const n = h.innovation?.n ?? 0;
+      if (seenInnovations < 0 || n < seenInnovations) seenInnovations = n; // first HUD after a load: don't replay old notices
+      else if (n > seenInnovations) { seenInnovations = n; if (h.innovation) useStore.getState().toast(h.innovation.text); }
       if (now - lastHud > 120) { lastHud = now; useStore.setState({ hud: h }); soundscape.update(h, useStore.getState().paused); }
     };
     c.onDetail = (d) => {
@@ -40,7 +44,7 @@ export function App() {
       if (d.alive === false && !d.code) { patch.detail = st.detail ? { ...st.detail, alive: false } : null; }
       useStore.setState(patch);
     };
-    c.onReady = (s) => useStore.setState({ settings: s, hud: null });
+    c.onReady = (s) => { seenInnovations = -1; useStore.setState({ settings: s, hud: null }); };
     c.onError = (m) => useStore.getState().toast(m, 'error');
   }, []);
 

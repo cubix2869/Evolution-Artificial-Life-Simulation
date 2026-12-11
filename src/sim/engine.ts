@@ -18,6 +18,7 @@ export const SAVE_VERSION = 1;
 const NEURAL_EVERY = 4; // 15 Hz at 60 Hz physics
 const ENV_EVERY = 12; // 5 Hz
 const STATS_EVERY = 60; // 1 Hz
+const INNOVATION_SPREAD = 12;
 const MILESTONE_GENS = [0, 1, 2, 3, 5, 8, 10, 15, 20, 25, 30, 40, 50, 60, 75, 100, 125, 150, 200, 250, 300, 400, 500, 750, 1000];
 
 export interface Intervention { t: number; kind: string; detail: string; x?: number; y?: number }
@@ -101,6 +102,14 @@ export class Simulation {
   private secBirths = 0;
   /** Cumulative counters for the interface (soundscape, HUD); statistics only. */
   totalBirths = 0;
+  /**
+   * Morphological innovation tracker: body forms (segment count, branch points,
+   * depth) seen in this experiment. A form is reported once, and only after it
+   * has spread to INNOVATION_SPREAD living organisms, so a single odd mutant is
+   * never announced as a breakthrough.
+   */
+  forms = new Map<string, { first: number; origin: number; living: number; peak: number; reported: boolean }>();
+  innovations: { t: number; key: string; text: string; origin: number }[] = [];
   totalDeaths = 0;
   private secDeaths = 0;
   private secCause: Record<DeathCause, number> = { starvation: 0, stress: 0, toxicity: 0, predation: 0, age: 0 };
@@ -221,6 +230,7 @@ export class Simulation {
     o.speciesId = sp.id;
     this.organisms.push(o);
     this.byId.set(o.id, o);
+    this.trackForm(o, true);
     const rec: LineageRecord = {
       id: o.id, parentId: parent ? parent.id : 0, parent2Id: parent2 ? parent2.id : 0,
       generation: g.generation, speciesId: sp.id, born: this.time, died: -1, cause: null,
@@ -229,6 +239,26 @@ export class Simulation {
     this.ancestry.add(rec);
     this.checkMilestone(o);
     return o;
+  }
+
+  private trackForm(o: Organism, born: boolean) {
+    if (this.isLab) return;
+    const key = o.formKey || (o.formKey = formKey(o.genome));
+    let f = this.forms.get(key);
+    if (!f) {
+      // forms present among founders (or introduced by hand) are not innovations
+      f = { first: this.time, origin: o.id, living: 0, peak: 0, reported: !o.genome.generation || o.manual };
+      this.forms.set(key, f);
+    }
+    f.living += born ? 1 : -1;
+    if (f.living > f.peak) f.peak = f.living;
+    if (!f.reported && f.living >= INNOVATION_SPREAD) {
+      f.reported = true;
+      const text = `New body form spread: ${describeForm(key)}. First appeared in ${specimenCode(f.origin)} at ${Math.round(f.first)} s; now ${f.living} living carriers.`;
+      this.innovations.push({ t: this.time, key, text, origin: f.origin });
+      this.ancestry.protectedIds.add(f.origin);
+      this.log('innovation', `New body form spread (${describeForm(key)})`, `first seen in ${specimenCode(f.origin)} · ${f.living} carriers`);
+    }
   }
 
   private checkMilestone(o: Organism) {
@@ -675,6 +705,7 @@ export class Simulation {
 
   kill(o: Organism, cause: DeathCause, leaveCarcass = true) {
     if (!o.alive) return;
+    this.trackForm(o, false);
     o.alive = false;
     o.cause = cause;
     o.deathTime = this.time;
@@ -995,6 +1026,7 @@ export class Simulation {
       daylight: this.world.daylight(), season: this.world.seasonName(), temperature: this.world.meanTemperature(),
       mode: this.settings.mode, speed, achievedSpeed: achieved, stepsPerSec: sps, physMs: this.physMs, neuralMs: this.neuralMs,
       bodies, capBlocked: this.capBlocked, plant: this.world.totalPlant(),
+      innovation: this.innovations.length ? { n: this.innovations.length, text: this.innovations[this.innovations.length - 1].text, orgId: this.innovations[this.innovations.length - 1].origin } : undefined,
       births: this.totalBirths, deaths: this.totalDeaths, activity: n ? act / n : 0, plantCapacity: this.world.totalCapacity(),
       lab: this.isLab ? { generation: this.labGeneration, timeLeft: this.settings.lab.evalTime - this.labTimer, best: this.labStats.length ? this.labStats[this.labStats.length - 1].best : 0, bestEver: this.labBestEver.fitness } : undefined,
       name: this.settings.name, preset: this.settings.preset, seed: this.settings.seed,
@@ -1165,6 +1197,8 @@ export class Simulation {
         },
       })),
       immigrationTimer: this.immigrationTimer,
+      forms: Array.from(this.forms.entries()),
+      innovations: this.innovations,
       species: this.species.serialize(),
       // living organisms' genomes are already stored above: don't store them twice
       ancestry: (() => { const a = this.ancestry.serialize(); a.records = a.records.map((r) => (this.byId.has(r.id) ? { ...r, genome: null as unknown as Genome } : r)); return a; })(),
@@ -1198,6 +1232,8 @@ export class Simulation {
     if (d.ledger) sim.ledger = d.ledger;
     sim.scheduledDone = new Set(d.scheduledDone ?? []);
     sim.immigrationTimer = d.immigrationTimer ?? 0;
+    sim.innovations = d.innovations ?? [];
+    if (d.forms) sim.forms = new Map(d.forms);
     if (d.lab) {
       sim.labGeneration = d.lab.generation; sim.labTimer = d.lab.timer; sim.labStats = d.lab.stats ?? [];
       sim.labBestEver = d.lab.bestEver ?? { fitness: -Infinity, genome: null, generation: 0 };
@@ -1241,8 +1277,36 @@ export class Simulation {
       if (rec && !rec.genome) rec.genome = o.genome;
       if (sim.isLab && !sim.labSpin.has(o.id)) sim.labSpin.set(o.id, 0);
     }
+    if (!d.forms) for (const o of sim.organisms) {
+      const key = o.formKey = formKey(o.genome);
+      const f = sim.forms.get(key) ?? { first: sim.time, origin: o.id, living: 0, peak: 0, reported: true };
+      f.living++; f.peak = Math.max(f.peak, f.living);
+      sim.forms.set(key, f);
+    }
     return sim;
   }
+}
+
+/** Coarse structural signature of a body plan: segments, branch points, depth. */
+export function formKey(g: Genome): string {
+  const kids = new Map<number, number>();
+  const depth = new Map<number, number>();
+  let maxDepth = 0;
+  // parents always precede children in the segment list (parent is an index)
+  g.segments.forEach((sgm, i) => {
+    if (sgm.parent >= 0) kids.set(sgm.parent, (kids.get(sgm.parent) ?? 0) + 1);
+    const d = sgm.parent >= 0 ? (depth.get(sgm.parent) ?? 0) + 1 : 0;
+    depth.set(i, d);
+    if (d > maxDepth) maxDepth = d;
+  });
+  let branches = 0;
+  for (const c of kids.values()) if (c > 1) branches++;
+  return `${g.segments.length}s-${branches}b-${maxDepth}d`;
+}
+
+function describeForm(key: string): string {
+  const [s, b, d] = key.split('-').map((x) => parseInt(x, 10));
+  return `${s} segments, ${b} branch point${b === 1 ? '' : 's'}, depth ${d}`;
 }
 
 function fmtVal(v: unknown): string {

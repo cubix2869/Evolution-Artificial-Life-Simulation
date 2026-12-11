@@ -40,6 +40,8 @@ export interface Hud {
   /** Cumulative births and deaths since load (interface only). */
   births: number;
   deaths: number;
+  /** Latest morphological innovation that has spread (for an unobtrusive notice). */
+  innovation?: { n: number; text: string; orgId: number };
   /** Mean motor effort output across organisms, 0..1 (neural drive). */
   activity: number;
   name: string;
@@ -120,7 +122,7 @@ export interface DetailMsg {
 
 export interface TimelineEntry {
   t: number;
-  kind: 'event' | 'intervention' | 'species' | 'extinction' | 'milestone' | 'system';
+  kind: 'event' | 'intervention' | 'species' | 'extinction' | 'milestone' | 'innovation' | 'system';
   label: string;
   detail?: string;
   x?: number;
