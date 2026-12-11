@@ -1,0 +1,162 @@
+import { Architecture } from './genome';
+import { DEFAULT_MUTATION, MutationSettings } from './mutation';
+import { EventType, WorldSettings } from './world';
+
+export type SimMode = 'ecosystem' | 'lab';
+export type LabObjective = 'distance' | 'efficiency' | 'target';
+
+export interface LabSettings {
+  populationSize: number;
+  evalTime: number;
+  elitism: number;
+  tournament: number;
+  objective: LabObjective;
+  energyPenalty: number;
+  spinPenalty: number;
+  crossover: boolean;
+}
+
+export interface SimSettings {
+  version: 1;
+  mode: SimMode;
+  name: string;
+  preset: PresetId;
+  seed: string;
+  world: WorldSettings;
+  initialPopulation: number;
+  architectures: Architecture[];
+  populationCap: number;
+  /** Minimum population maintained by introducing random immigrants (0 = off). */
+  immigration: number;
+  mutation: MutationSettings;
+  sexual: boolean;
+  predation: boolean;
+  plasticity: boolean;
+  speciesThreshold: number;
+  lab: LabSettings;
+  scheduledEvents: { time: number; type: EventType }[];
+}
+
+export type PresetId = 'genesis' | 'scarcity' | 'divide' | 'frost' | 'archipelago' | 'longwalk' | 'aftermath' | 'blank';
+
+const baseWorld: WorldSettings = {
+  width: 1800,
+  height: 1200,
+  style: 'natural',
+  abundance: 1,
+  regen: 0.08,
+  patchiness: 1.6,
+  tempBase: 0.1,
+  seasonAmplitude: 0.25,
+  dayLength: 150,
+  seasonLength: 1200,
+  waterLevel: -0.32,
+  rockDensity: 1,
+  toxicity: 0.4,
+  dayNight: true,
+  seasons: true,
+};
+
+const baseLab: LabSettings = {
+  populationSize: 36,
+  evalTime: 20,
+  elitism: 4,
+  tournament: 3,
+  objective: 'distance',
+  energyPenalty: 0.02,
+  spinPenalty: 0.5,
+  crossover: false,
+};
+
+export function defaultSettings(): SimSettings {
+  return {
+    version: 1,
+    mode: 'ecosystem',
+    name: 'Genesis',
+    preset: 'genesis',
+    seed: 'genesis-001',
+    world: { ...baseWorld },
+    initialPopulation: 160,
+    architectures: ['vermiform', 'radial', 'bilateral', 'asymmetric'],
+    populationCap: 320,
+    immigration: 10,
+    mutation: { ...DEFAULT_MUTATION },
+    sexual: false,
+    predation: true,
+    plasticity: false,
+    speciesThreshold: 0.42,
+    lab: { ...baseLab },
+    scheduledEvents: [],
+  };
+}
+
+export interface PresetInfo {
+  id: PresetId;
+  name: string;
+  purpose: string;
+  build(): SimSettings;
+}
+
+function preset(id: PresetId, name: string, purpose: string, patch: (s: SimSettings) => void): PresetInfo {
+  return {
+    id, name, purpose,
+    build: () => {
+      const s = defaultSettings();
+      s.preset = id;
+      s.name = name.charAt(0) + name.slice(1).toLowerCase();
+      s.seed = `${id}-${Math.floor(Math.random() * 1e6).toString(36)}`;
+      patch(s);
+      return s;
+    },
+  };
+}
+
+export const PRESETS: PresetInfo[] = [
+  preset('genesis', 'GENESIS', 'Abundant resources and diverse primitive organisms. Observe foundational evolutionary behaviour.', () => {}),
+  preset('scarcity', 'SCARCITY', 'Limited, unevenly distributed resources. Selection pressure on energy conservation and efficient movement.', (s) => {
+    s.world.abundance = 0.55;
+    s.world.patchiness = 3.2;
+    s.world.regen = 0.03;
+    s.initialPopulation = 120;
+    s.populationCap = 240;
+  }),
+  preset('divide', 'THE DIVIDE', 'Two climatically distinct regions joined by narrow passages. Observe divergence and specialisation.', (s) => {
+    s.world.style = 'divide';
+    s.world.rockDensity = 0.5;
+    s.world.seasonAmplitude = 0.15;
+  }),
+  preset('frost', 'FROST', 'A cold world with slow regeneration. Metabolic trade-offs and temperature tolerance.', (s) => {
+    s.world.tempBase = -0.6;
+    s.world.regen = 0.025;
+    s.world.waterLevel = -0.4;
+    s.world.seasonAmplitude = 0.3;
+    s.initialPopulation = 130;
+  }),
+  preset('archipelago', 'ARCHIPELAGO', 'Resource-rich zones separated by difficult terrain. Movement efficiency and ecological isolation.', (s) => {
+    s.world.style = 'archipelago';
+    s.world.rockDensity = 0.6;
+    s.world.toxicity = 0.2;
+  }),
+  preset('longwalk', 'THE LONG WALK', 'Controlled locomotion experiment with an explicit fitness function. Evolve efficient travel.', (s) => {
+    s.mode = 'lab';
+    s.world = { ...s.world, style: 'arena', width: 2400, height: 1600, rockDensity: 0, toxicity: 0, dayNight: false, seasons: false, abundance: 0.6, waterLevel: -2 };
+    s.initialPopulation = 36;
+    s.immigration = 0;
+    s.predation = false;
+  }),
+  preset('aftermath', 'AFTERMATH', 'An ecosystem hit by a severe drought after 6 minutes, followed by a cold snap. Observe resilience and recovery.', (s) => {
+    s.scheduledEvents = [{ time: 360, type: 'drought' }, { time: 640, type: 'coldsnap' }];
+  }),
+  preset('blank', 'BLANK WORLD', 'A flat, empty world. Design conditions from scratch with the laboratory tools.', (s) => {
+    s.world.style = 'flat';
+    s.world.rockDensity = 0;
+    s.world.toxicity = 0;
+    s.world.abundance = 0.7;
+    s.initialPopulation = 0;
+    s.immigration = 0;
+  }),
+];
+
+export function getPreset(id: PresetId): PresetInfo {
+  return PRESETS.find((p) => p.id === id) ?? PRESETS[0];
+}

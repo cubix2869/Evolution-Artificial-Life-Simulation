@@ -1,0 +1,1120 @@
+import { Ancestry, LineageRecord } from './ancestry';
+import { PHYS } from './body';
+import { SimSettings } from './config';
+import {
+  ARCHITECTURES, Architecture, Genome, SimpleIdSource, cloneGenome, connectionCount, genomeMass,
+  isGenomeLike, randomGenome, serializeGenome, specimenCode, validateGenome,
+} from './genome';
+import { History } from './history';
+import { clamp, segSegClosest } from './math';
+import { crossover, geneticDistance, mutateGenome } from './mutation';
+import { CAUSE_LABEL, DeathCause, ENERGY, Neighbor, Organism } from './organism';
+import { CF, CS, DetailMsg, FLAG, Hud, LabGenStat, Milestone, SF, SS, TimelineEntry } from './protocol';
+import { Rng } from './rng';
+import { SpeciesRegistry } from './species';
+import { CELL, EVENT_INFO, EventType, KMAX, ROCK_RADIUS, World } from './world';
+
+export const SAVE_VERSION = 1;
+const NEURAL_EVERY = 4; // 15 Hz at 60 Hz physics
+const ENV_EVERY = 12; // 5 Hz
+const STATS_EVERY = 60; // 1 Hz
+const MILESTONE_GENS = [0, 1, 2, 3, 5, 8, 10, 15, 20, 25, 30, 40, 50, 60, 75, 100, 125, 150, 200, 250, 300, 400, 500, 750, 1000];
+
+export interface Intervention { t: number; kind: string; detail: string; x?: number; y?: number }
+
+class SpatialHash {
+  cell: number;
+  map = new Map<number, Organism[]>();
+  constructor(cell: number) { this.cell = cell; }
+  key(cx: number, cy: number) { return (cx + 1024) * 4096 + (cy + 1024); }
+  clear() { this.map.clear(); }
+  insert(o: Organism) {
+    const k = this.key(Math.floor(o.x / this.cell), Math.floor(o.y / this.cell));
+    const b = this.map.get(k);
+    if (b) b.push(o); else this.map.set(k, [o]);
+  }
+  query(x: number, y: number, r: number, out: Organism[]): Organism[] {
+    out.length = 0;
+    const c = this.cell;
+    const x0 = Math.floor((x - r) / c), x1 = Math.floor((x + r) / c);
+    const y0 = Math.floor((y - r) / c), y1 = Math.floor((y + r) / c);
+    for (let cy = y0; cy <= y1; cy++) for (let cx = x0; cx <= x1; cx++) {
+      const b = this.map.get(this.key(cx, cy));
+      if (b) for (const o of b) out.push(o);
+    }
+    return out;
+  }
+}
+
+export interface EnergyLedger {
+  seeded: number; plantEaten: number; meatEaten: number; predationGain: number; predationDrained: number;
+  basal: number; movement: number; upkeep: number; stress: number; feeding: number;
+  reproductionTransfer: number; build: number; carcass: number;
+}
+
+export class Simulation {
+  settings: SimSettings;
+  rng: Rng;
+  ids: SimpleIdSource;
+  world: World;
+  organisms: Organism[] = [];
+  byId = new Map<number, Organism>();
+  species = new SpeciesRegistry();
+  ancestry = new Ancestry();
+  history = new History();
+  interventions: Intervention[] = [];
+  timeline: TimelineEntry[] = [];
+  milestones: Milestone[] = [];
+  time = 0;
+  stepCount = 0;
+  nextOrgId = 1;
+  hash = new SpatialHash(64);
+  capBlocked = false;
+  selectedId = 0;
+  ledger: EnergyLedger = { seeded: 0, plantEaten: 0, meatEaten: 0, predationGain: 0, predationDrained: 0, basal: 0, movement: 0, upkeep: 0, stress: 0, feeding: 0, reproductionTransfer: 0, build: 0, carcass: 0 };
+  // per-second counters
+  private secBirths = 0;
+  private secDeaths = 0;
+  private secCause: Record<DeathCause, number> = { starvation: 0, stress: 0, toxicity: 0, predation: 0, age: 0 };
+  private secMutations = 0;
+  private secMoveEnergy = 0;
+  private secDistance = 0;
+  private immigrationTimer = 0;
+  private scheduledDone = new Set<number>();
+  // timing diagnostics
+  physMs = 0;
+  neuralMs = 0;
+  // lab mode
+  labGeneration = 0;
+  labTimer = 0;
+  labStats: LabGenStat[] = [];
+  labBestEver: { fitness: number; genome: Genome | null; generation: number } = { fitness: -Infinity, genome: null, generation: 0 };
+  labHeading = 0;
+  labTarget = { x: 0, y: 0 };
+  private labSpin = new Map<number, number>();
+  private nbBuf: Organism[] = [];
+  private nbOut: Neighbor[] = [];
+  /** Accumulated mechanical energy per organism since the last neural tick. */
+  private moveAcc = new Map<number, number>();
+
+  constructor(settings: SimSettings, opts: { empty?: boolean } = {}) {
+    this.settings = structuredCloneSafe(settings);
+    this.rng = new Rng(settings.seed);
+    this.ids = new SimpleIdSource();
+    this.world = new World(settings.world, opts.empty ? null : this.rng.fork('world'));
+    this.species.threshold = settings.speciesThreshold;
+    if (opts.empty) return;
+    if (settings.mode === 'lab') this.initLab();
+    else this.seedFounders(settings.initialPopulation);
+    this.log('system', `Experiment initialised`, `seed ${settings.seed}`);
+  }
+
+  get isLab() { return this.settings.mode === 'lab'; }
+
+  // ================================================================ creation
+
+  private log(kind: TimelineEntry['kind'], label: string, detail?: string, x?: number, y?: number) {
+    this.timeline.push({ t: this.time, kind, label, detail, x, y });
+    if (this.timeline.length > 800) this.timeline.splice(0, this.timeline.length - 800);
+  }
+
+  intervention(kind: string, detail: string, x?: number, y?: number) {
+    this.interventions.push({ t: this.time, kind, detail, x, y });
+    if (this.interventions.length > 5000) this.interventions.splice(0, this.interventions.length - 5000);
+    this.log('intervention', kind, detail, x, y);
+  }
+
+  /** Find a free land position, preferring fertile cells. */
+  randomSpawnPoint(): { x: number; y: number } {
+    const w = this.world;
+    let best = { x: w.W / 2, y: w.H / 2 };
+    let bestScore = -1;
+    for (let k = 0; k < 14; k++) {
+      const x = this.rng.range(60, w.W - 60), y = this.rng.range(60, w.H - 60);
+      const i = w.idx(x, y);
+      if (w.rock[i] || w.waterDepth(i) > 0.05) continue;
+      const score = w.K[i] + this.rng.next() * 10;
+      if (score > bestScore) { bestScore = score; best = { x, y }; }
+    }
+    return best;
+  }
+
+  seedFounders(n: number) {
+    const archs = this.settings.architectures.length ? this.settings.architectures : ARCHITECTURES;
+    // Founders descend from a few random progenitors per architecture, heavily
+    // varied, so the starting population is diverse but not n unrelated species.
+    const progenitors: Genome[] = [];
+    for (const a of archs) for (let k = 0; k < 2; k++) progenitors.push(randomGenome(a, this.rng, this.ids));
+    for (let k = 0; k < n; k++) {
+      const base = progenitors[k % progenitors.length];
+      const g = mutateGenome(base, this.rng, this.ids, { rate: 2.5, intensity: 2, structural: true });
+      g.generation = 0;
+      g.parentIds = [];
+      g.mutations = [];
+      const p = this.randomSpawnPoint();
+      this.addOrganism(g, p.x, p.y, this.rng.range(-Math.PI, Math.PI), null, false, 0.6);
+    }
+  }
+
+  private safePoint(x: number, y: number): { x: number; y: number } {
+    const w = this.world;
+    for (let k = 0; k < 8; k++) {
+      const px = clamp(x + (k ? this.rng.range(-30, 30) * k : 0), 30, w.W - 30);
+      const py = clamp(y + (k ? this.rng.range(-30, 30) * k : 0), 30, w.H - 30);
+      if (!w.rock[w.idx(px, py)]) return { x: px, y: py };
+    }
+    return { x: clamp(x, 30, w.W - 30), y: clamp(y, 30, w.H - 30) };
+  }
+
+  /**
+   * Create an organism. If `parent` is null the energy is seeded from outside
+   * the ecosystem (founders, immigrants, user spawns) and recorded as such.
+   */
+  addOrganism(g: Genome, x: number, y: number, angle: number, parent: Organism | null, manual: boolean, energyFrac = 0.6, energy?: number, parent2?: Organism | null): Organism {
+    const p = this.safePoint(x, y);
+    const o = new Organism(this.nextOrgId++, g, p.x, p.y, angle, 0, this.time);
+    o.energy = energy !== undefined ? Math.min(energy, o.Emax) : o.Emax * energyFrac;
+    o.manual = manual;
+    if (!parent) this.ledger.seeded += o.energy + o.mass * ENERGY.buildPerMass;
+    if (this.settings.plasticity) o.brain.plasticity = 0.01;
+    const sp = this.species.classify(g, o.id, parent ? parent.speciesId : 0, this.time);
+    if (sp.totalMembers === 0 && sp.founderId === o.id && (parent || this.time > 0)) {
+      this.log('species', `New cluster ${sp.name}`, parent ? `diverged from ${this.species.byId.get(parent.speciesId)?.name ?? '—'}` : 'introduced');
+      this.ancestry.protectedIds.add(o.id);
+    }
+    if (sp.founderId === o.id) this.ancestry.protectedIds.add(o.id);
+    this.species.join(sp, this.time);
+    o.speciesId = sp.id;
+    this.organisms.push(o);
+    this.byId.set(o.id, o);
+    const rec: LineageRecord = {
+      id: o.id, parentId: parent ? parent.id : 0, parent2Id: parent2 ? parent2.id : 0,
+      generation: g.generation, speciesId: sp.id, born: this.time, died: -1, cause: null,
+      segments: g.segments.length, mass: o.mass, offspring: 0, manual, genome: serializeGenome(g), hue: g.look.hue,
+    };
+    this.ancestry.add(rec);
+    this.checkMilestone(o);
+    return o;
+  }
+
+  private checkMilestone(o: Organism) {
+    const gen = o.genome.generation;
+    if (!MILESTONE_GENS.includes(gen)) return;
+    if (this.milestones.some((m) => m.gen === gen)) return;
+    this.milestones.push({ gen, time: this.time, orgId: o.id, speciesId: o.speciesId, genome: serializeGenome(o.genome) });
+    this.ancestry.protectedIds.add(o.id);
+    if (gen > 0) this.log('milestone', `Generation ${gen} reached`, specimenCode(o.id));
+  }
+
+  // ================================================================ stepping
+
+  /** Advance one fixed physics step (1/60 s). */
+  step() {
+    const dt = PHYS.dt;
+    const neural = this.stepCount % NEURAL_EVERY === 0;
+    const w = this.world;
+    // spatial index
+    this.hash.clear();
+    for (const o of this.organisms) this.hash.insert(o);
+
+    if (neural) {
+      const t0 = now();
+      const ndt = dt * NEURAL_EVERY;
+      const ctx = { world: w, neighbors: (x: number, y: number, r: number, self: Organism) => this.neighbors(x, y, r, self) };
+      for (const o of this.organisms) {
+        o.sense(ctx, ndt);
+        o.think();
+      }
+      this.neuralMs = this.neuralMs * 0.9 + (now() - t0) * 0.1;
+    }
+
+    const t1 = now();
+    for (const o of this.organisms) {
+      o.body.touch.fill(0);
+      const e = o.physics(dt, w);
+      this.moveAcc.set(o.id, (this.moveAcc.get(o.id) ?? 0) + e);
+    }
+    this.resolveContacts(dt);
+    this.resolveStatic();
+    for (const o of this.organisms) o.odometry(dt);
+    this.physMs = this.physMs * 0.9 + (now() - t1) * 0.1;
+
+    if (neural) this.biology(dt * NEURAL_EVERY);
+
+    if (this.stepCount % ENV_EVERY === 0) {
+      w.time = this.time;
+      w.update(dt * ENV_EVERY);
+      this.runSchedule();
+    }
+    this.time += dt;
+    this.stepCount++;
+    if (this.stepCount % STATS_EVERY === 0) {
+      if (!this.isLab) this.sampleStats();
+      if (this.stepCount % (STATS_EVERY * 30) === 0) this.maintenance();
+    }
+    if (this.isLab) this.labTick(dt);
+  }
+
+  private runSchedule() {
+    this.settings.scheduledEvents.forEach((e, i) => {
+      if (this.scheduledDone.has(i) || this.time < e.time) return;
+      this.scheduledDone.add(i);
+      this.triggerEvent(e.type, this.world.W / 2, this.world.H / 2, 200, false);
+    });
+  }
+
+  neighbors(x: number, y: number, r: number, self: Organism): Neighbor[] {
+    const cands = this.hash.query(x, y, r, this.nbBuf);
+    const out = this.nbOut;
+    out.length = 0;
+    for (const o of cands) {
+      if (o === self) continue;
+      const d = Math.hypot(o.x - x, o.y - y);
+      if (d <= r) out.push({ org: o, dist: d });
+    }
+    return out;
+  }
+
+  // ------------------------------------------------------------- contacts
+
+  private ssOut = { s: 0, t: 0, d2: 0 };
+
+  private resolveContacts(dt: number) {
+    if (this.isLab) return; // lab individuals are evaluated independently
+    const buf: Organism[] = [];
+    const predation = this.settings.predation;
+    for (const a of this.organisms) {
+      const ea = a.body.extent();
+      this.hash.query(a.x, a.y, ea + 70, buf);
+      for (const b of buf) {
+        if (b.id <= a.id) continue;
+        const eb = b.body.extent();
+        if (Math.hypot(a.x - b.x, a.y - b.y) > ea + eb) continue;
+        this.collidePair(a, b, dt, predation);
+      }
+    }
+  }
+
+  private collidePair(A: Organism, B: Organism, dt: number, predation: boolean) {
+    const a = A.body, b = B.body;
+    const o = this.ssOut;
+    for (let i = 0; i < a.n; i++) {
+      const hlA = a.len[i] * 0.5;
+      const cAi = Math.cos(a.a[i]), sAi = Math.sin(a.a[i]);
+      const p1x = a.x[i] - cAi * hlA, p1y = a.y[i] - sAi * hlA, q1x = a.x[i] + cAi * hlA, q1y = a.y[i] + sAi * hlA;
+      for (let j = 0; j < b.n; j++) {
+        const rr = a.rad[i] + b.rad[j];
+        const dxc = a.x[i] - b.x[j], dyc = a.y[i] - b.y[j];
+        const reach = hlA + b.len[j] * 0.5 + rr;
+        if (dxc * dxc + dyc * dyc > reach * reach) continue;
+        const hlB = b.len[j] * 0.5;
+        const cB = Math.cos(b.a[j]), sB = Math.sin(b.a[j]);
+        const p2x = b.x[j] - cB * hlB, p2y = b.y[j] - sB * hlB, q2x = b.x[j] + cB * hlB, q2y = b.y[j] + sB * hlB;
+        segSegClosest(p1x, p1y, q1x, q1y, p2x, p2y, q2x, q2y, o);
+        if (o.d2 >= rr * rr) continue;
+        const d = Math.sqrt(o.d2) || 1e-4;
+        const ax = p1x + (q1x - p1x) * o.s, ay = p1y + (q1y - p1y) * o.s;
+        const bx = p2x + (q2x - p2x) * o.t, by = p2y + (q2y - p2y) * o.t;
+        let nx = (ax - bx) / d, ny = (ay - by) / d;
+        if (o.d2 < 1e-8) { nx = 1; ny = 0; }
+        const pen = rr - d;
+        const wa = a.invM[i], wb = b.invM[j];
+        const ws = wa + wb;
+        const corr = pen * 0.5;
+        a.x[i] += nx * corr * (wa / ws); a.y[i] += ny * corr * (wa / ws);
+        b.x[j] -= nx * corr * (wb / ws); b.y[j] -= ny * corr * (wb / ws);
+        // remove approaching relative normal velocity (inelastic)
+        const rvn = (a.vx[i] - b.vx[j]) * nx + (a.vy[i] - b.vy[j]) * ny;
+        if (rvn < 0) {
+          const jimp = -rvn / ws;
+          a.vx[i] += nx * jimp * wa; a.vy[i] += ny * jimp * wa;
+          b.vx[j] -= nx * jimp * wb; b.vy[j] -= ny * jimp * wb;
+        }
+        a.touch[i] += pen; b.touch[j] += pen;
+        if (predation) {
+          if (i === 0) this.bite(A, B, dt);
+          if (j === 0) this.bite(B, A, dt);
+        }
+      }
+    }
+  }
+
+  /** Predatory feeding: requires physical head contact, feeding activation and carnivory. */
+  private bite(P: Organism, V: Organism, dt: number) {
+    if (P.feed <= 0.2 || P.genome.bio.diet < 0.3 || !V.alive) return;
+    const pb = P.genome.bio;
+    const strength = ENERGY.biteRate * P.mass75 * pb.diet * P.feed * (1 - 0.75 * V.genome.bio.defense);
+    const drained = Math.min(V.energy, strength * dt);
+    if (drained <= 0) return;
+    V.energy -= drained;
+    V.health -= (strength * dt) / (V.mass * 25);
+    V.lastAttacked = this.time;
+    V.attackedBy = P.id;
+    const gain = drained * pb.feedEff * (0.2 + 0.8 * pb.diet);
+    const room = P.Emax - P.energy;
+    const g = Math.min(gain, room);
+    P.energy += g;
+    P.meatEaten += g;
+    P.energy -= 0.3 * dt * P.mass75; // bite effort
+    this.ledger.predationDrained += drained;
+    this.ledger.predationGain += g;
+    // defensive spines injure attacker
+    P.health -= V.genome.bio.defense * 0.06 * dt;
+  }
+
+  private resolveStatic() {
+    const w = this.world;
+    const W = w.W, H = w.H;
+    for (const o of this.organisms) {
+      const b = o.body;
+      for (let i = 0; i < b.n; i++) {
+        const r = b.rad[i];
+        const hl = b.len[i] * 0.5;
+        const c = Math.cos(b.a[i]), s = Math.sin(b.a[i]);
+        const samples = Math.max(2, Math.ceil(b.len[i] / (r * 1.5)) + 1);
+        for (let k = 0; k < samples; k++) {
+          const t = samples === 1 ? 0 : (k / (samples - 1)) * 2 - 1;
+          const px = b.x[i] + c * hl * t, py = b.y[i] + s * hl * t;
+          // world bounds
+          let pushX = 0, pushY = 0;
+          if (px < r) pushX = r - px; else if (px > W - r) pushX = W - r - px;
+          if (py < r) pushY = r - py; else if (py > H - r) pushY = H - r - py;
+          // rocks (each rock cell is a circle)
+          const cx0 = Math.floor((px - r - ROCK_RADIUS) / CELL), cx1 = Math.floor((px + r + ROCK_RADIUS) / CELL);
+          const cy0 = Math.floor((py - r - ROCK_RADIUS) / CELL), cy1 = Math.floor((py + r + ROCK_RADIUS) / CELL);
+          for (let gy = cy0; gy <= cy1; gy++) {
+            if (gy < 0 || gy >= w.GH) continue;
+            for (let gx = cx0; gx <= cx1; gx++) {
+              if (gx < 0 || gx >= w.GW) continue;
+              if (!w.rock[gy * w.GW + gx]) continue;
+              const rx = (gx + 0.5) * CELL, ry = (gy + 0.5) * CELL;
+              const dx = px + pushX - rx, dy = py + pushY - ry;
+              const d = Math.hypot(dx, dy);
+              const minD = r + ROCK_RADIUS;
+              if (d < minD) {
+                const nx = d > 1e-6 ? dx / d : 1, ny = d > 1e-6 ? dy / d : 0;
+                pushX += nx * (minD - d);
+                pushY += ny * (minD - d);
+              }
+            }
+          }
+          if (pushX !== 0 || pushY !== 0) {
+            b.x[i] += pushX; b.y[i] += pushY;
+            const pl = Math.hypot(pushX, pushY);
+            const nx = pushX / pl, ny = pushY / pl;
+            const vn = b.vx[i] * nx + b.vy[i] * ny;
+            if (vn < 0) { b.vx[i] -= vn * nx; b.vy[i] -= vn * ny; }
+            b.touch[i] += pl;
+          }
+        }
+      }
+    }
+  }
+
+  // ------------------------------------------------------------- biology
+
+  private biology(dt: number) {
+    const w = this.world;
+    const lab = this.isLab;
+    const dead: Organism[] = [];
+    const births: (() => void)[] = [];
+    for (const o of this.organisms) {
+      o.age += dt;
+      const g = o.genome.bio;
+      const move = this.moveAcc.get(o.id) ?? 0;
+      this.moveAcc.set(o.id, 0);
+      const ci = w.idx(o.x, o.y);
+      const temp = w.temperatureAt(ci);
+      const dev = Math.max(0, Math.abs(temp - g.tempOpt) - g.tempTol);
+      const stress = ENERGY.stressCoef * dev * dev * o.mass75;
+      o.stress = stress;
+      const basal = o.basalRate;
+      const upkeep = o.upkeepRate;
+      const feedCost = Math.max(0, o.feed) * ENERGY.feedCost;
+      const sigCost = Math.max(0, o.signal) * ENERGY.signalCost;
+      const spend = move + (basal + upkeep + stress + feedCost + sigCost) * dt;
+      o.energyUsed += spend;
+      this.secMoveEnergy += move;
+      this.ledger.movement += move;
+      this.ledger.basal += basal * dt;
+      this.ledger.upkeep += (upkeep + sigCost) * dt;
+      this.ledger.stress += stress * dt;
+      this.ledger.feeding += feedCost * dt;
+      // decayed attribution windows (~20 s)
+      const decay = Math.exp(-dt / 20);
+      o.drainStress = o.drainStress * decay + stress * dt;
+      o.drainOther = o.drainOther * decay + (spend - stress * dt);
+      const bud = o.budget;
+      const k = 1 - Math.exp(-dt / 1.0);
+      bud.basal += (basal - bud.basal) * k;
+      bud.move += (move / dt - bud.move) * k;
+      bud.neural += (upkeep - bud.neural) * k;
+      bud.stress += (stress - bud.stress) * k;
+      bud.sensor += (feedCost + sigCost - bud.sensor) * k;
+
+      // signalling
+      if (o.signal > 0) w.scent[ci] = Math.min(4, w.scent[ci] + o.signal * 1.5 * dt);
+
+      // feeding at the mouth
+      let intake = 0;
+      if (o.feed > 0 && (!lab || this.settings.lab.objective === 'target')) {
+        const m = o.mouth();
+        const mi = w.idx(m.x, m.y);
+        if (!w.rock[mi]) {
+          const plantEff = g.feedEff * (1 - 0.8 * g.diet);
+          const meatEff = g.feedEff * (0.2 + 0.8 * g.diet);
+          const room = o.Emax - o.energy;
+          if (room > 0 && plantEff > 0.01) {
+            const take = Math.min(w.R[mi], ENERGY.plantRate * o.mass75 * o.feed * dt, room / plantEff);
+            w.R[mi] -= take;
+            o.energy += take * plantEff;
+            o.foodEaten += take * plantEff;
+            intake += take * plantEff;
+            this.ledger.plantEaten += take * plantEff;
+          }
+          const room2 = o.Emax - o.energy;
+          if (room2 > 0 && w.M[mi] > 0) {
+            const take = Math.min(w.M[mi], ENERGY.meatRate * o.mass75 * o.feed * dt, room2 / meatEff);
+            w.M[mi] -= take;
+            o.energy += take * meatEff;
+            o.meatEaten += take * meatEff;
+            intake += take * meatEff;
+            this.ledger.meatEaten += take * meatEff;
+          }
+        }
+      }
+      bud.intake += (intake / dt - bud.intake) * k;
+      o.lastIntake = intake;
+
+      if (lab) { o.energy = o.Emax; continue; }
+      o.energy -= spend;
+
+      // toxicity damage and slow healing
+      const tox = w.tox[ci];
+      if (tox > 0.01) o.health -= tox * (1 - g.toxResist) * 0.1 * dt;
+      if (o.energy > o.Emax * 0.3 && o.health < 1) {
+        o.health = Math.min(1, o.health + 0.01 * dt);
+        o.energy -= 0.2 * dt * o.mass75;
+      }
+
+      // death
+      let cause: DeathCause | null = null;
+      if (o.health <= 0) cause = this.time - o.lastAttacked < 3 ? 'predation' : 'toxicity';
+      else if (o.energy <= 0) {
+        if (this.time - o.lastAttacked < 3) cause = 'predation';
+        else cause = o.drainStress > o.drainOther ? 'stress' : 'starvation';
+      } else if (o.age > g.lifespan && this.rng.chance(dt * (o.age - g.lifespan) / 60)) cause = 'age';
+      if (cause) { o.cause = cause; dead.push(o); continue; }
+
+      // reproduction
+      if (o.repro > 0 && o.age > g.maturity && this.time - o.lastRepro > ENERGY.reproCooldown &&
+        o.energy > g.reproThreshold * o.Emax && o.health > 0.5) {
+        if (this.organisms.length + births.length >= this.settings.populationCap) { this.capBlocked = true; continue; }
+        births.push(() => this.reproduce(o));
+      }
+    }
+    for (const o of dead) this.kill(o, o.cause!);
+    for (const b of births) b();
+    // immigration (experimental rule, not natural selection)
+    if (!lab && this.settings.immigration > 0 && this.organisms.length < this.settings.immigration) {
+      this.immigrationTimer += dt;
+      if (this.immigrationTimer > 2) {
+        this.immigrationTimer = 0;
+        const archs = this.settings.architectures.length ? this.settings.architectures : ARCHITECTURES;
+        const g = randomGenome(this.rng.pick(archs), this.rng, this.ids);
+        const p = this.randomSpawnPoint();
+        this.addOrganism(g, p.x, p.y, this.rng.range(-Math.PI, Math.PI), null, false, 0.6);
+        this.log('system', 'Immigrant introduced', 'population below minimum (experimental rule)');
+      }
+    }
+    if (this.organisms.length < this.settings.populationCap * 0.95) this.capBlocked = false;
+  }
+
+  reproduce(parent: Organism): Organism | null {
+    if (!parent.alive) return null;
+    const g = parent.genome.bio;
+    let mate: Organism | null = null;
+    if (this.settings.sexual) {
+      const nbs = this.neighbors(parent.x, parent.y, 60, parent);
+      for (const nb of nbs) {
+        const m = nb.org;
+        if (m.speciesId === parent.speciesId && m.repro > 0 && m.age > m.genome.bio.maturity && m.energy > m.Emax * m.genome.bio.reproThreshold * 0.6 && this.time - m.lastRepro > ENERGY.reproCooldown) { mate = m; break; }
+      }
+    }
+    let childG: Genome;
+    if (mate) {
+      childG = crossover(parent.genome, mate.genome, this.rng, this.ids);
+      // crossover then mutate
+      childG = mutateGenome(childG, this.rng, this.ids, this.settings.mutation);
+      childG.parentIds = [parent.genome.id, mate.genome.id];
+      childG.generation = Math.max(parent.genome.generation, mate.genome.generation) + 1;
+    } else {
+      childG = mutateGenome(parent.genome, this.rng, this.ids, this.settings.mutation);
+    }
+    const childMass = genomeMass(childG);
+    const invest = parent.energy * g.offspringInvest;
+    const build = childMass * ENERGY.buildPerMass;
+    const payers = mate ? [parent, mate] : [parent];
+    for (const p of payers) {
+      if (p.energy - (invest + build) / payers.length < p.Emax * 0.12) return null;
+    }
+    for (const p of payers) {
+      p.energy -= (invest + build) / payers.length;
+      p.lastRepro = this.time;
+      p.offspring++;
+    }
+    this.ledger.reproductionTransfer += invest;
+    this.ledger.build += build;
+    // place behind the parent
+    const back = parent.body.extent() + 6;
+    const ang = parent.heading + Math.PI + this.rng.range(-0.8, 0.8);
+    const x = parent.x + Math.cos(ang) * back, y = parent.y + Math.sin(ang) * back;
+    const child = this.addOrganism(childG, x, y, this.rng.range(-Math.PI, Math.PI), parent, false, 0, invest, mate);
+    this.secBirths++;
+    this.secMutations += childG.mutations.length;
+    return child;
+  }
+
+  kill(o: Organism, cause: DeathCause) {
+    if (!o.alive) return;
+    o.alive = false;
+    o.cause = cause;
+    o.deathTime = this.time;
+    const idx = this.organisms.indexOf(o);
+    if (idx >= 0) this.organisms.splice(idx, 1);
+    this.byId.delete(o.id);
+    this.moveAcc.delete(o.id);
+    const carcass = o.mass * ENERGY.buildPerMass * 0.6 + Math.max(0, o.energy) * 0.5;
+    this.world.addMeat(o.x, o.y, carcass, o.body.extent());
+    this.ledger.carcass += carcass;
+    this.species.leave(o.speciesId, o.age, this.time);
+    const sp = this.species.byId.get(o.speciesId);
+    if (sp && sp.extinct && !this.isLab) this.log('extinction', `${sp.name} extinct`, `after ${(this.time - sp.founded).toFixed(0)} s, peak ${sp.peak}`);
+    this.ancestry.markDeath(o.id, this.time, cause);
+    this.secDeaths++;
+    this.secCause[cause]++;
+  }
+
+  // ------------------------------------------------------------- stats
+
+  private sampleStats() {
+    const orgs = this.organisms;
+    const n = orgs.length;
+    let e = 0, age = 0, mass = 0, segs = 0, hid = 0, conn = 0, spd = 0, eff = 0, stress = 0, sensor = 0, diet = 0, maxGen = 0;
+    const sp: Record<number, number> = {};
+    for (const o of orgs) {
+      e += o.energy / o.Emax; age += o.age; mass += o.mass; segs += o.body.n;
+      hid += o.genome.brain.hiddenIds.length; conn += o.brain.activeConnections; spd += o.speed; eff += o.effort;
+      stress += o.stress; sensor += o.genome.bio.sensorRange; diet += o.genome.bio.diet;
+      if (o.genome.generation > maxGen) maxGen = o.genome.generation;
+      sp[o.speciesId] = (sp[o.speciesId] ?? 0) + 1;
+      this.secDistance += 0;
+    }
+    let dist = 0;
+    for (const o of orgs) dist += o.speed; // u/s summed ~ distance this second
+    const div = this.diversity();
+    const d = (v: number) => (n ? v / n : 0);
+    const vals: Record<string, number> = {
+      population: n, births: this.secBirths, deaths: this.secDeaths, species: Object.keys(sp).length,
+      avgEnergy: d(e) * 100, avgAge: d(age), avgMass: d(mass), avgSegments: d(segs), avgHidden: d(hid),
+      avgConnections: d(conn), avgSpeed: d(spd), avgEffort: d(eff), plant: this.world.totalPlant(), meat: this.world.totalMeat(),
+      temperature: this.world.meanTemperature(), avgStress: d(stress), diversity: div,
+      mutations: this.secBirths ? this.secMutations / this.secBirths : 0, avgSensor: d(sensor), avgDiet: d(diet),
+      efficiency: dist > 0 ? this.secMoveEnergy / dist : 0, maxGen, light: this.world.daylight(),
+      dStarvation: this.secCause.starvation, dStress: this.secCause.stress, dToxicity: this.secCause.toxicity,
+      dPredation: this.secCause.predation, dAge: this.secCause.age,
+    };
+    this.history.push(this.time, vals, sp);
+    this.secBirths = 0; this.secDeaths = 0; this.secMutations = 0; this.secMoveEnergy = 0; this.secDistance = 0;
+    this.secCause = { starvation: 0, stress: 0, toxicity: 0, predation: 0, age: 0 };
+    // species aggregates
+    const agg = new Map<number, { m: number; s: number; n: number }>();
+    for (const o of orgs) {
+      const a = agg.get(o.speciesId) ?? { m: 0, s: 0, n: 0 };
+      a.m += o.mass; a.s += o.body.n; a.n++;
+      agg.set(o.speciesId, a);
+    }
+    for (const [id, a] of agg) {
+      const s = this.species.byId.get(id);
+      if (s) { s.avgMass = a.m / a.n; s.avgSegments = a.s / a.n; }
+    }
+  }
+
+  /** Mean genetic distance over random pairs (cheap estimate). */
+  diversity(samples = 24): number {
+    const n = this.organisms.length;
+    if (n < 2) return 0;
+    let s = 0;
+    // use a dedicated rng so stats sampling does not perturb the simulation stream
+    const r = this.statRng;
+    for (let k = 0; k < samples; k++) {
+      const a = this.organisms[Math.floor(r.next() * n)], b = this.organisms[Math.floor(r.next() * n)];
+      if (a === b) continue;
+      s += geneticDistance(a.genome, b.genome);
+    }
+    return s / samples;
+  }
+  private statRng = new Rng(12345);
+
+  /** Periodic, infrequent upkeep: species representatives and ancestry pruning. */
+  private maintenance() {
+    // refresh representatives: member nearest to the species' current mean is approximated by a random member
+    const members = new Map<number, Organism[]>();
+    for (const o of this.organisms) {
+      const l = members.get(o.speciesId);
+      if (l) l.push(o); else members.set(o.speciesId, [o]);
+    }
+    for (const [id, l] of members) {
+      const s = this.species.byId.get(id);
+      if (!s) continue;
+      const pick = l[Math.floor(this.statRng.next() * l.length)];
+      s.representative = serializeGenome(pick.genome);
+      let dsum = 0, dn = 0;
+      for (let k = 0; k < Math.min(8, l.length); k++) {
+        const a = l[Math.floor(this.statRng.next() * l.length)], b = l[Math.floor(this.statRng.next() * l.length)];
+        if (a !== b) { dsum += geneticDistance(a.genome, b.genome); dn++; }
+      }
+      s.diversity = dn ? dsum / dn : 0;
+    }
+    this.ancestry.prune(this.organisms.map((o) => o.id));
+  }
+
+  // ================================================================ lab mode
+
+  private initLab() {
+    const L = this.settings.lab;
+    this.labGeneration = 0;
+    this.labTimer = 0;
+    const archs = this.settings.architectures.length ? this.settings.architectures : ARCHITECTURES;
+    const genomes: Genome[] = [];
+    for (let k = 0; k < L.populationSize; k++) genomes.push(randomGenome(archs[k % archs.length], this.rng, this.ids));
+    this.labTarget = { x: this.world.W * 0.82, y: this.world.H * 0.5 };
+    if (L.objective === 'target') {
+      // a single rich resource deposit
+      for (let i = 0; i < this.world.R.length; i++) this.world.R[i] = 0;
+      this.world.settings.regen = 0;
+      this.world.paintResource(this.labTarget.x, this.labTarget.y, 90, KMAX * 2, 1);
+    }
+    this.placeLab(genomes, []);
+  }
+
+  private placeLab(genomes: Genome[], parents: (Organism | null)[]) {
+    for (const o of this.organisms.slice()) this.kill(o, 'age');
+    const n = genomes.length;
+    const cols = Math.ceil(Math.sqrt(n * 1.5));
+    const spacing = 150;
+    const rows = Math.ceil(n / cols);
+    const w = this.world;
+    const x0 = w.W / 2 - ((cols - 1) * spacing) / 2;
+    const y0 = w.H / 2 - ((rows - 1) * spacing) / 2;
+    this.labHeading = this.rng.range(-Math.PI, Math.PI);
+    this.labSpin.clear();
+    const target = this.settings.lab.objective === 'target';
+    genomes.forEach((g, k) => {
+      let x = x0 + (k % cols) * spacing, y = y0 + Math.floor(k / cols) * spacing;
+      if (target) { x = w.W * 0.18 + (k % 6) * 30; y = w.H * 0.5 + (Math.floor(k / 6) - 3) * 60; }
+      const o = this.addOrganism(g, x, y, this.labHeading, parents[k] ?? null, false, 1);
+      const c = o.body.com({ x: 0, y: 0 });
+      o.startX = c.x; o.startY = c.y;
+      this.labSpin.set(o.id, 0);
+    });
+  }
+
+  labFitness(o: Organism): { fitness: number; dist: number; energy: number } {
+    const L = this.settings.lab;
+    const c = o.body.com({ x: 0, y: 0 });
+    const disp = Math.hypot(c.x - o.startX, c.y - o.startY);
+    const spin = this.labSpin.get(o.id) ?? 0;
+    let fitness: number;
+    if (L.objective === 'efficiency') fitness = (disp / (o.energyUsed + 1)) * 100 - L.spinPenalty * spin * 0.1;
+    else if (L.objective === 'target') {
+      const d0 = Math.hypot(o.startX - this.labTarget.x, o.startY - this.labTarget.y);
+      const d1 = Math.hypot(c.x - this.labTarget.x, c.y - this.labTarget.y);
+      fitness = (d0 - d1) + o.foodEaten * 0.5 - L.energyPenalty * o.energyUsed;
+    } else fitness = disp - L.energyPenalty * o.energyUsed - L.spinPenalty * spin;
+    return { fitness, dist: disp, energy: o.energyUsed };
+  }
+
+  private labTick(dt: number) {
+    for (const o of this.organisms) this.labSpin.set(o.id, (this.labSpin.get(o.id) ?? 0) + Math.abs(o.body.w[0]) * dt / (Math.PI * 2));
+    this.labTimer += dt;
+    if (this.labTimer < this.settings.lab.evalTime) return;
+    this.labTimer = 0;
+    this.labNextGeneration();
+  }
+
+  labNextGeneration() {
+    const L = this.settings.lab;
+    const scored = this.organisms.map((o) => ({ o, ...this.labFitness(o) })).sort((a, b) => b.fitness - a.fitness);
+    if (!scored.length) return;
+    const fits = scored.map((s) => s.fitness);
+    const mean = fits.reduce((a, b) => a + b, 0) / fits.length;
+    const median = fits[Math.floor(fits.length / 2)];
+    this.labStats.push({ generation: this.labGeneration, best: fits[0], mean, median, bestId: scored[0].o.id, bestDistance: scored[0].dist, bestEnergy: scored[0].energy });
+    if (fits[0] > this.labBestEver.fitness) {
+      this.labBestEver = { fitness: fits[0], genome: serializeGenome(scored[0].o.genome), generation: this.labGeneration };
+      this.ancestry.protectedIds.add(scored[0].o.id);
+    }
+    // selection
+    const next: Genome[] = [];
+    const parents: (Organism | null)[] = [];
+    for (let k = 0; k < Math.min(L.elitism, scored.length); k++) {
+      const g = cloneGenome(scored[k].o.genome);
+      g.id = this.ids.nextGenomeId();
+      g.parentIds = [scored[k].o.genome.id];
+      g.generation = scored[k].o.genome.generation + 1;
+      g.mutations = [];
+      next.push(g);
+      parents.push(scored[k].o);
+    }
+    const tour = () => {
+      let best = scored[Math.floor(this.rng.next() * scored.length)];
+      for (let t = 1; t < L.tournament; t++) {
+        const c = scored[Math.floor(this.rng.next() * scored.length)];
+        if (c.fitness > best.fitness) best = c;
+      }
+      return best.o;
+    };
+    while (next.length < L.populationSize) {
+      const p = tour();
+      let g: Genome;
+      if (L.crossover && this.rng.chance(0.5)) {
+        const q = tour();
+        g = crossover(p.genome, q.genome, this.rng, this.ids);
+        g = mutateGenome(g, this.rng, this.ids, this.settings.mutation);
+      } else g = mutateGenome(p.genome, this.rng, this.ids, this.settings.mutation);
+      next.push(g);
+      parents.push(p);
+    }
+    this.labGeneration++;
+    this.placeLab(next, parents);
+    this.ancestry.prune(this.organisms.map((o) => o.id));
+  }
+
+  // ================================================================ interventions
+
+  triggerEvent(type: EventType, x: number, y: number, radius = 160, manual = true) {
+    const ev = this.world.triggerEvent(type, x, y, this.rng, radius);
+    const info = EVENT_INFO[type];
+    if (manual) this.intervention(`Event: ${info.label}`, info.local ? `at ${x.toFixed(0)}, ${y.toFixed(0)} r=${radius}` : 'global', info.local ? x : undefined, info.local ? y : undefined);
+    else this.log('event', info.label, 'scheduled by preset', info.local ? x : undefined, info.local ? y : undefined);
+    return ev;
+  }
+
+  spawn(kind: 'random' | 'clone' | 'genome', x: number, y: number, opts: { sourceId?: number; genome?: Genome; arch?: string; count?: number; label?: string } = {}): Organism[] {
+    const out: Organism[] = [];
+    const count = clamp(opts.count ?? 1, 1, 50);
+    for (let k = 0; k < count; k++) {
+      let g: Genome | null = null;
+      if (kind === 'random') {
+        const arch = (ARCHITECTURES.includes(opts.arch as Architecture) ? opts.arch : this.rng.pick(ARCHITECTURES)) as Architecture;
+        g = randomGenome(arch, this.rng, this.ids);
+      } else if (kind === 'clone') {
+        const src = opts.sourceId ? (this.byId.get(opts.sourceId)?.genome ?? this.ancestry.get(opts.sourceId)?.genome) : undefined;
+        if (!src) break;
+        g = cloneGenome(src);
+        g.id = this.ids.nextGenomeId();
+        g.parentIds = [src.id];
+        g.mutations = [];
+      } else if (kind === 'genome' && opts.genome && isGenomeLike(opts.genome)) {
+        g = cloneGenome(opts.genome);
+        g.id = this.ids.nextGenomeId();
+        g.mutations = [];
+        // innovation ids from another experiment may collide; keep them (they only
+        // affect distance comparisons) but ensure validity
+        validateGenome(g, this.rng, this.ids);
+      }
+      if (!g) break;
+      g.engineered = kind === 'genome' && !!opts.genome?.engineered;
+      const jx = count > 1 ? this.rng.range(-40, 40) : 0, jy = count > 1 ? this.rng.range(-40, 40) : 0;
+      out.push(this.addOrganism(g, x + jx, y + jy, this.rng.range(-Math.PI, Math.PI), null, true, 0.7));
+    }
+    if (out.length) this.intervention(`Spawn: ${opts.label ?? kind}`, `${out.length} organism${out.length > 1 ? 's' : ''} (${out.map((o) => specimenCode(o.id)).slice(0, 3).join(', ')}${out.length > 3 ? '…' : ''})`, x, y);
+    return out;
+  }
+
+  // ================================================================ snapshots
+
+  buildFrame(): { creatures: Float32Array; segments: Float32Array; count: number } {
+    const orgs = this.organisms;
+    let segTotal = 0;
+    for (const o of orgs) segTotal += o.body.n;
+    const cr = new Float32Array(orgs.length * CS);
+    const sg = new Float32Array(segTotal * SS);
+    let si = 0;
+    orgs.forEach((o, k) => {
+      const c = k * CS;
+      const b = o.body;
+      const sp = this.species.byId.get(o.speciesId);
+      cr[c + CF.id] = o.id;
+      cr[c + CF.segStart] = si;
+      cr[c + CF.segCount] = b.n;
+      cr[c + CF.speciesHue] = sp ? sp.hue : 0;
+      cr[c + CF.energy] = clamp(o.energy / o.Emax, 0, 1);
+      cr[c + CF.gen] = o.genome.generation;
+      cr[c + CF.hue] = o.genome.look.hue;
+      cr[c + CF.sat] = o.genome.look.sat;
+      cr[c + CF.light] = o.genome.look.light;
+      cr[c + CF.transl] = o.genome.look.translucency;
+      let flags = 0;
+      if (o.manual) flags |= FLAG.manual;
+      if (this.ancestry.bookmarked.has(o.id)) flags |= FLAG.bookmarked;
+      if (this.time - o.lastAttacked < 0.5) flags |= FLAG.attacked;
+      if (o.lastIntake > 0) flags |= FLAG.feeding;
+      if (o.genome.engineered) flags |= FLAG.engineered;
+      if (this.time - o.lastRepro < 1) flags |= FLAG.reproducing;
+      cr[c + CF.flags] = flags;
+      cr[c + CF.diet] = o.genome.bio.diet;
+      for (let i = 0; i < b.n; i++) {
+        const s = si * SS;
+        sg[s + SF.x] = b.x[i];
+        sg[s + SF.y] = b.y[i];
+        sg[s + SF.a] = b.a[i];
+        sg[s + SF.len] = b.len[i];
+        sg[s + SF.rad] = b.rad[i];
+        sg[s + SF.torque] = i > 0 && b.maxT[i] > 0 ? b.torque[i] / b.maxT[i] : (o.brain.hidden.length ? Math.abs(o.brain.hidden[0]) : 0);
+        sg[s + SF.touch] = Math.min(1, b.touch[i] * 0.3);
+        sg[s + SF.pattern] = o.genome.look.pattern;
+        si++;
+      }
+    });
+    return { creatures: cr, segments: sg, count: orgs.length };
+  }
+
+  hud(speed: number, achieved: number, sps: number): Hud {
+    let e = 0, maxGen = 0, genSum = 0, bodies = 0;
+    for (const o of this.organisms) { e += o.energy / o.Emax; maxGen = Math.max(maxGen, o.genome.generation); genSum += o.genome.generation; bodies += o.body.n; }
+    const n = this.organisms.length;
+    return {
+      time: this.time, population: n, maxGen, meanGen: n ? genSum / n : 0,
+      species: this.species.living().length, energyAvg: n ? e / n : 0,
+      daylight: this.world.daylight(), season: this.world.seasonName(), temperature: this.world.meanTemperature(),
+      mode: this.settings.mode, speed, achievedSpeed: achieved, stepsPerSec: sps, physMs: this.physMs, neuralMs: this.neuralMs,
+      bodies, capBlocked: this.capBlocked, plant: this.world.totalPlant(),
+      lab: this.isLab ? { generation: this.labGeneration, timeLeft: this.settings.lab.evalTime - this.labTimer, best: this.labStats.length ? this.labStats[this.labStats.length - 1].best : 0, bestEver: this.labBestEver.fitness } : undefined,
+      name: this.settings.name, preset: this.settings.preset, seed: this.settings.seed,
+    };
+  }
+
+  detail(id: number, includeGenome: boolean): DetailMsg | null {
+    const o = this.byId.get(id);
+    const rec = this.ancestry.get(id);
+    if (!o) {
+      if (!rec) return null;
+      // preserved specimen record (dead)
+      const sp = this.species.byId.get(rec.speciesId);
+      return {
+        type: 'detail', id, alive: false, code: specimenCode(id), speciesId: rec.speciesId, speciesName: sp?.name ?? '—', speciesHue: sp?.hue ?? 0,
+        generation: rec.generation, age: rec.died >= 0 ? rec.died - rec.born : this.time - rec.born, energy: 0, Emax: 1, health: 0, speed: 0,
+        distance: 0, energyUsed: 0, foodEaten: 0, meatEaten: 0, offspring: rec.offspring, stress: 0, mass: rec.mass, length: 0,
+        cause: rec.cause ? CAUSE_LABEL[rec.cause] : null, manual: rec.manual, bookmarked: this.ancestry.bookmarked.has(id), parentId: rec.parentId,
+        budget: { basal: 0, move: 0, neural: 0, sensor: 0, stress: 0, intake: 0 }, inputs: [], hidden: [], outputs: [], joints: [], segs: [], com: { x: 0, y: 0 },
+        temperature: 0, feed: 0, effort: 0,
+        genome: includeGenome ? rec.genome : undefined,
+        parentGenome: includeGenome ? (rec.parentId ? this.ancestry.get(rec.parentId)?.genome ?? null : null) : undefined,
+      };
+    }
+    const b = o.body;
+    const sp = this.species.byId.get(o.speciesId);
+    const joints = [];
+    for (let i = 1; i < b.n; i++) joints.push({ angle: b.jointAngle(i), target: b.target[i], torque: b.torque[i], maxT: b.maxT[i], range: b.range[i] });
+    const segs = [];
+    for (let i = 0; i < b.n; i++) segs.push({ x: b.x[i], y: b.y[i], a: b.a[i], len: b.len[i], rad: b.rad[i], vx: b.vx[i], vy: b.vy[i], touch: b.touch[i] });
+    const parentRec = rec && rec.parentId ? this.ancestry.get(rec.parentId) : undefined;
+    const d: DetailMsg = {
+      type: 'detail', id, alive: true, code: specimenCode(id), speciesId: o.speciesId, speciesName: sp?.name ?? '—', speciesHue: sp?.hue ?? 0,
+      generation: o.genome.generation, age: o.age, energy: o.energy, Emax: o.Emax, health: o.health, speed: o.speed,
+      distance: o.distance, energyUsed: o.energyUsed, foodEaten: o.foodEaten, meatEaten: o.meatEaten, offspring: o.offspring,
+      stress: o.stress, mass: o.mass, length: o.length(), cause: null, manual: o.manual, bookmarked: this.ancestry.bookmarked.has(id),
+      parentId: rec?.parentId ?? 0, budget: { ...o.budget },
+      inputs: Array.from(o.brain.input), hidden: Array.from(o.brain.hidden), outputs: Array.from(o.brain.output),
+      joints, segs, com: b.com({ x: 0, y: 0 }), temperature: this.world.temperature(o.x, o.y), feed: o.feed, effort: o.effort,
+    };
+    if (includeGenome) {
+      d.genome = serializeGenome(o.genome);
+      d.parentGenome = parentRec ? parentRec.genome : null;
+      d.similarityToParent = parentRec ? Math.max(0, 1 - geneticDistance(o.genome, parentRec.genome) / 2.4) : undefined;
+    }
+    return d;
+  }
+
+  /** Organism nearest to a point (for picking). */
+  pick(x: number, y: number, radius: number): number {
+    let best = 0, bestD = radius;
+    for (const o of this.organisms) {
+      const b = o.body;
+      for (let i = 0; i < b.n; i++) {
+        const d = Math.hypot(b.x[i] - x, b.y[i] - y) - b.rad[i] - b.len[i] * 0.3;
+        if (d < bestD) { bestD = d; best = o.id; }
+      }
+    }
+    return best;
+  }
+
+  measure(x: number, y: number, radius: number) {
+    const w = this.world;
+    let plant = 0, cells = 0, tempSum = 0, tox = 0, resist = 0;
+    w.forCells(x, y, radius, (i) => { plant += w.R[i]; cells++; tempSum += w.temperatureAt(i); tox += w.tox[i]; resist += w.resist[i]; });
+    const nb = this.organisms.filter((o) => Math.hypot(o.x - x, o.y - y) <= radius);
+    const area = Math.PI * radius * radius;
+    return {
+      radius, area, plantDensity: cells ? plant / (cells * CELL * CELL) * 1000 : 0, plantTotal: plant,
+      population: nb.length, popDensity: (nb.length / area) * 1e5, meanTemp: cells ? tempSum / cells : 0,
+      meanTox: cells ? tox / cells : 0, meanResist: cells ? resist / cells : 0,
+    };
+  }
+
+  region(x0: number, y0: number, x1: number, y1: number) {
+    const [ax, bx] = [Math.min(x0, x1), Math.max(x0, x1)];
+    const [ay, by] = [Math.min(y0, y1), Math.max(y0, y1)];
+    const sel = this.organisms.filter((o) => o.x >= ax && o.x <= bx && o.y >= ay && o.y <= by);
+    const bySp = new Map<number, number>();
+    for (const o of sel) bySp.set(o.speciesId, (bySp.get(o.speciesId) ?? 0) + 1);
+    const avg = (f: (o: Organism) => number) => (sel.length ? sel.reduce((s, o) => s + f(o), 0) / sel.length : 0);
+    return {
+      count: sel.length,
+      ids: sel.slice(0, 200).map((o) => o.id),
+      species: Array.from(bySp.entries()).map(([id, n]) => ({ id, n, name: this.species.byId.get(id)?.name ?? '—', hue: this.species.byId.get(id)?.hue ?? 0 })).sort((a, b) => b.n - a.n),
+      meanEnergy: avg((o) => o.energy / o.Emax), meanMass: avg((o) => o.mass), meanSegments: avg((o) => o.body.n),
+      meanSpeed: avg((o) => o.speed), meanGen: avg((o) => o.genome.generation), meanAge: avg((o) => o.age),
+      meanDiet: avg((o) => o.genome.bio.diet), meanConnections: avg((o) => connectionCount(o.genome.brain)),
+    };
+  }
+
+  /** Identify a genuinely interesting organism for observation mode (no fabrication). */
+  interestingTarget(): { id: number; reason: string } | null {
+    if (!this.organisms.length) return null;
+    const recent = this.organisms.filter((o) => o.age < 4 && o.genome.generation > 0);
+    const r = this.statRng.next();
+    if (r < 0.3 && recent.length) return { id: recent[Math.floor(this.statRng.next() * recent.length)].id, reason: 'Recent birth' };
+    if (r < 0.5) {
+      // rare morphology: segment count least common in population
+      const counts = new Map<number, number>();
+      for (const o of this.organisms) counts.set(o.body.n, (counts.get(o.body.n) ?? 0) + 1);
+      let rare = -1, rc = Infinity;
+      for (const [k, c] of counts) if (c < rc) { rc = c; rare = k; }
+      const cand = this.organisms.filter((o) => o.body.n === rare);
+      if (cand.length && rc <= Math.max(2, this.organisms.length * 0.05)) return { id: cand[0].id, reason: `Rare morphology (${rare} segments)` };
+    }
+    if (r < 0.75) {
+      const moving = this.organisms.filter((o) => o.distance > 20 && o.energyUsed > 0);
+      if (moving.length) {
+        moving.sort((a, b) => b.distance / b.energyUsed - a.distance / a.energyUsed);
+        return { id: moving[0].id, reason: 'Unusually efficient mover' };
+      }
+    }
+    const youngSpecies = this.species.living().sort((a, b) => b.founded - a.founded)[0];
+    if (youngSpecies && this.time - youngSpecies.founded < 120) {
+      const m = this.organisms.find((o) => o.speciesId === youngSpecies.id);
+      if (m) return { id: m.id, reason: `Recently formed cluster ${youngSpecies.name}` };
+    }
+    const fastest = this.organisms.reduce((a, b) => (b.speed > a.speed ? b : a));
+    return { id: fastest.id, reason: 'Fastest organism' };
+  }
+
+  // ================================================================ settings
+
+  setSetting(key: string, value: unknown) {
+    const s = this.settings as unknown as Record<string, unknown>;
+    const path = key.split('.');
+    let obj: Record<string, unknown> = s;
+    for (let i = 0; i < path.length - 1; i++) obj = obj[path[i]] as Record<string, unknown>;
+    const last = path[path.length - 1];
+    const old = obj[last];
+    obj[last] = value;
+    if (key.startsWith('world.')) (this.world.settings as unknown as Record<string, unknown>)[last] = value;
+    if (key === 'speciesThreshold') this.species.threshold = value as number;
+    if (key === 'plasticity') for (const o of this.organisms) o.brain.plasticity = value ? 0.01 : 0;
+    this.intervention('Setting changed', `${key}: ${fmtVal(old)} → ${fmtVal(value)}`);
+  }
+
+  // ================================================================ persistence
+
+  serialize() {
+    return {
+      format: 'evolution-experiment',
+      version: SAVE_VERSION,
+      savedAt: Date.now(),
+      settings: this.settings,
+      rng: this.rng.getState(),
+      ids: { genome: this.ids.genome, innovation: this.ids.innovation, neuron: this.ids.neuron },
+      time: this.time,
+      stepCount: this.stepCount,
+      nextOrgId: this.nextOrgId,
+      world: this.world.serialize(),
+      organisms: this.organisms.map((o) => ({
+        id: o.id, genome: serializeGenome(o.genome),
+        body: { x: Array.from(o.body.x), y: Array.from(o.body.y), a: Array.from(o.body.a), vx: Array.from(o.body.vx), vy: Array.from(o.body.vy), w: Array.from(o.body.w) },
+        hidden: Array.from(o.brain.hidden),
+        energy: o.energy, health: o.health, age: o.age, speciesId: o.speciesId, birthTime: o.birthTime, lastRepro: o.lastRepro, phase: o.phase,
+        manual: o.manual, distance: o.distance, energyUsed: o.energyUsed, foodEaten: o.foodEaten, meatEaten: o.meatEaten, offspring: o.offspring,
+        startX: o.startX, startY: o.startY,
+      })),
+      species: this.species.serialize(),
+      ancestry: this.ancestry.serialize(),
+      history: this.history.serialize(),
+      interventions: this.interventions,
+      timeline: this.timeline,
+      milestones: this.milestones,
+      ledger: this.ledger,
+      scheduledDone: Array.from(this.scheduledDone),
+      lab: { generation: this.labGeneration, timer: this.labTimer, stats: this.labStats, bestEver: this.labBestEver, heading: this.labHeading, target: this.labTarget },
+    };
+  }
+
+  static deserialize(raw: unknown): Simulation {
+    const d = raw as ReturnType<Simulation['serialize']>;
+    if (!d || typeof d !== 'object' || d.format !== 'evolution-experiment') throw new Error('Not an EVOLUTION experiment file.');
+    if (typeof d.version !== 'number' || d.version > SAVE_VERSION) throw new Error(`Save format v${d.version} is newer than this application supports (v${SAVE_VERSION}).`);
+    if (!d.settings || !d.world || !Array.isArray(d.organisms)) throw new Error('Save file is incomplete or corrupted.');
+    const sim = new Simulation(d.settings, { empty: true });
+    sim.rng.setState(d.rng);
+    sim.ids.genome = d.ids.genome; sim.ids.innovation = d.ids.innovation; sim.ids.neuron = d.ids.neuron;
+    sim.time = d.time; sim.stepCount = d.stepCount; sim.nextOrgId = d.nextOrgId;
+    sim.world = World.deserialize(d.world);
+    sim.species = SpeciesRegistry.deserialize(d.species);
+    sim.ancestry = Ancestry.deserialize(d.ancestry);
+    sim.history = History.deserialize(d.history);
+    sim.interventions = d.interventions ?? [];
+    sim.timeline = d.timeline ?? [];
+    sim.milestones = d.milestones ?? [];
+    if (d.ledger) sim.ledger = d.ledger;
+    sim.scheduledDone = new Set(d.scheduledDone ?? []);
+    if (d.lab) {
+      sim.labGeneration = d.lab.generation; sim.labTimer = d.lab.timer; sim.labStats = d.lab.stats ?? [];
+      sim.labBestEver = d.lab.bestEver ?? { fitness: -Infinity, genome: null, generation: 0 };
+      if (sim.labBestEver.fitness === null) sim.labBestEver.fitness = -Infinity;
+      sim.labHeading = d.lab.heading ?? 0; sim.labTarget = d.lab.target ?? { x: 0, y: 0 };
+    }
+    for (const s of d.organisms) {
+      if (!isGenomeLike(s.genome)) continue;
+      validateGenome(s.genome, sim.rng, sim.ids);
+      const o = new Organism(s.id, s.genome, s.body.x[0], s.body.y[0], s.body.a[0], s.energy, s.birthTime);
+      if (s.body.x.length === o.body.n) {
+        o.body.x.set(s.body.x); o.body.y.set(s.body.y); o.body.a.set(s.body.a);
+        o.body.vx.set(s.body.vx); o.body.vy.set(s.body.vy); o.body.w.set(s.body.w);
+      }
+      if (s.hidden?.length === o.brain.hidden.length) o.brain.hidden.set(s.hidden);
+      o.energy = s.energy; o.health = s.health; o.age = s.age; o.speciesId = s.speciesId; o.lastRepro = s.lastRepro; o.phase = s.phase;
+      o.manual = s.manual; o.distance = s.distance; o.energyUsed = s.energyUsed; o.foodEaten = s.foodEaten; o.meatEaten = s.meatEaten ?? 0; o.offspring = s.offspring;
+      o.startX = s.startX ?? o.x; o.startY = s.startY ?? o.y;
+      o.resetOdometry();
+      if (sim.settings.plasticity) o.brain.plasticity = 0.01;
+      sim.organisms.push(o);
+      sim.byId.set(o.id, o);
+      if (sim.isLab) sim.labSpin.set(o.id, 0);
+    }
+    return sim;
+  }
+}
+
+function fmtVal(v: unknown): string {
+  if (typeof v === 'number') return (Math.round(v * 1000) / 1000).toString();
+  return String(v);
+}
+
+function structuredCloneSafe<T>(v: T): T {
+  return JSON.parse(JSON.stringify(v));
+}
+
+const now = (): number => (typeof performance !== 'undefined' ? performance.now() : Date.now());
