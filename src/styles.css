@@ -91,6 +91,22 @@ input, select, textarea { font: inherit; color: var(--text); }
   background: var(--panel-2); border: 1px solid var(--border); color: var(--text); padding: 5px 8px; border-radius: var(--r);
   font-size: 11.5px; z-index: 100; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
 }
+.tip[data-tip]:focus-visible::after {
+  content: attr(data-tip); position: absolute; white-space: pre; pointer-events: none;
+  left: calc(100% + 10px); top: 50%; transform: translateY(-50%);
+  background: var(--panel-2); border: 1px solid var(--border); color: var(--text); padding: 5px 8px; border-radius: var(--r);
+  font-size: 11.5px; z-index: 100; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
+}
+.tip.up[data-tip]:focus-visible::after { left: 50%; top: auto; bottom: calc(100% + 8px); transform: translateX(-50%); }
+.tip.down[data-tip]:focus-visible::after { left: 50%; top: calc(100% + 8px); transform: translateX(-50%); }
+/* visible keyboard focus everywhere (mouse clicks don't show it) */
+button:focus-visible, select:focus-visible, input:focus-visible, [tabindex]:focus-visible, a:focus-visible {
+  outline: 2px solid var(--accent, #5fb3a8); outline-offset: 2px;
+}
+/* respect the system "reduce motion" setting */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}
 .tip.up[data-tip]:hover::after { left: 50%; top: auto; bottom: calc(100% + 8px); transform: translateX(-50%); }
 .tip.down[data-tip]:hover::after { left: 50%; top: calc(100% + 8px); transform: translateX(-50%); }
 

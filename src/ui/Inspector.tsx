@@ -33,9 +33,9 @@ export function Inspector() {
   const code = specimenCode(id);
   const alive = d?.alive ?? true;
   return (
-    <div className="inspector">
+    <div className="inspector" role="region" aria-label="Organism inspector">
       <div className="insp-head">
-        <button className="ibtn close tip" data-tip="Close (Esc)" onClick={() => select(0)}>{Icon.close}</button>
+        <button className="ibtn close tip" data-tip="Close (Esc)" aria-label="Close inspector" onClick={() => select(0)}>{Icon.close}</button>
         <div className="code">
           <span style={{ width: 8, height: 8, borderRadius: '50%', background: d ? `hsl(${d.speciesHue},32%,64%)` : 'var(--muted)', display: 'inline-block' }} />
           {code}

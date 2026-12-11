@@ -70,15 +70,15 @@ export function Toolbar() {
   return (
     <div className="toolbar">
       {TOOLS.map((t) => (
-        <button key={t.id} className={`ibtn tip ${tool === t.id ? 'on' : ''}`} data-tip={t.tip} onClick={() => set({ tool: tool === t.id && t.id !== 'inspect' ? 'inspect' : t.id })}>{Icon[t.icon]}</button>
+        <button key={t.id} className={`ibtn tip ${tool === t.id ? 'on' : ''}`} data-tip={t.tip} aria-label={t.tip} aria-pressed={tool === t.id} onClick={() => set({ tool: tool === t.id && t.id !== 'inspect' ? 'inspect' : t.id })}>{Icon[t.icon]}</button>
       ))}
       <div className="sep" />
       {PANELS.map((p) => (
-        <button key={p.id} className={`ibtn tip ${panel === p.id ? 'on' : ''}`} data-tip={p.tip} onClick={() => set({ panel: panel === p.id ? null : p.id })}>{Icon[p.icon]}</button>
+        <button key={p.id} className={`ibtn tip ${panel === p.id ? 'on' : ''}`} data-tip={p.tip} aria-label={p.tip} aria-expanded={panel === p.id} onClick={() => set({ panel: panel === p.id ? null : p.id })}>{Icon[p.icon]}</button>
       ))}
       <div className="grow" />
-      <button className={`ibtn tip ${panel === 'experiment' ? 'on' : ''}`} data-tip="New experiment" onClick={() => set({ panel: panel === 'experiment' ? null : 'experiment' })}>{Icon.experiment}</button>
-      <button className={`ibtn tip ${panel === 'help' ? 'on' : ''}`} data-tip="Controls & model notes" onClick={() => set({ panel: panel === 'help' ? null : 'help' })}>{Icon.help}</button>
+      <button className={`ibtn tip ${panel === 'experiment' ? 'on' : ''}`} data-tip="New experiment" aria-label="New experiment" aria-expanded={panel === 'experiment'} onClick={() => set({ panel: panel === 'experiment' ? null : 'experiment' })}>{Icon.experiment}</button>
+      <button className={`ibtn tip ${panel === 'help' ? 'on' : ''}`} data-tip="Controls & model notes" aria-label="Controls and model notes" aria-expanded={panel === 'help'} onClick={() => set({ panel: panel === 'help' ? null : 'help' })}>{Icon.help}</button>
     </div>
   );
 }
@@ -223,8 +223,8 @@ export function BottomBar() {
         </select>
       )}
       <SoundToggle />
-      <button className="ibtn tip up" data-tip="Reset view (R)" onClick={() => view.cam.overview()}>{Icon.focus}</button>
-      <button className="ibtn tip up" data-tip="Observation mode (H)" onClick={() => set({ observation: true, uiHidden: true })}>{Icon.eye}</button>
+      <button className="ibtn tip up" data-tip="Reset view (R)" aria-label="Reset view" onClick={() => view.cam.overview()}>{Icon.focus}</button>
+      <button className="ibtn tip up" data-tip="Observation mode (H)" aria-label="Observation mode" onClick={() => set({ observation: true, uiHidden: true })}>{Icon.eye}</button>
     </div>
   );
 }
@@ -236,7 +236,7 @@ function SoundToggle() {
     try { await soundscape.enable(); setOn(true); } catch { useStore.getState().toast('Audio is not available in this browser', 'error'); }
   };
   return (
-    <button className={`ibtn tip up ${on ? 'on' : ''}`} onClick={toggle}
+    <button className={`ibtn tip up ${on ? 'on' : ''}`} onClick={toggle} aria-label="Ecosystem sound" aria-pressed={on}
       data-tip={on ? 'Ecosystem sound on: drone follows temperature, resources and population; soft tones mark real births and deaths. Click to mute.' : 'Ecosystem sound (off). A quiet soundscape driven by the simulation.'}>
       {on ? Icon.sound : Icon.mute}
     </button>

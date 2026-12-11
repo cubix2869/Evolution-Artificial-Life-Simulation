@@ -256,5 +256,5 @@ export function WorldView({ onRegion, onMeasure }: { onRegion: (r: RegionResult 
     };
   }, [onRegion, onMeasure]);
 
-  return <canvas ref={ref} className={`world ${cursorClass}`} />;
+  return <canvas ref={ref} className={`world ${cursorClass}`} role="img" aria-label="Simulated world: organisms, plants, water and rocks seen from above. Click an organism to inspect it." tabIndex={-1} />;
 }

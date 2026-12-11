@@ -16,11 +16,11 @@ export function Drawers() {
   const titles: Record<string, string> = { analytics: 'Observation records', history: 'Evolutionary history', laboratory: 'Laboratory', experiment: 'New experiment', specimens: 'Hall of specimens', help: 'Controls & model notes' };
   const narrow = panel === 'experiment' || panel === 'help' || panel === 'specimens' || panel === 'laboratory';
   return (
-    <div className={`drawer ${narrow ? 'narrow' : ''}`} style={narrow ? { width: 'min(500px, calc(100vw - 88px))' } : undefined}>
+    <div className={`drawer ${narrow ? 'narrow' : ''}`} role="region" aria-label={titles[panel]} style={narrow ? { width: 'min(500px, calc(100vw - 88px))' } : undefined}>
       <div className="drawer-head">
         <h2>{titles[panel]}</h2>
         <span className="spacer" />
-        <button className="ibtn" onClick={() => set({ panel: null })}>{Icon.close}</button>
+        <button className="ibtn" aria-label="Close panel" onClick={() => set({ panel: null })}>{Icon.close}</button>
       </div>
       <div className="drawer-body">
         {panel === 'analytics' && <AnalyticsPanel />}

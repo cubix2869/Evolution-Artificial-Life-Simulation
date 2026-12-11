@@ -1,3 +1,5 @@
+const REDUCED_MOTION = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
 /**
  * Smooth 2D camera. All changes go to target values; the visible state eases
  * toward them every frame (frame-rate independent exponential smoothing).
@@ -56,7 +58,8 @@ export class Camera {
   }
 
   update(dt: number) {
-    const k = 1 - Math.exp(-dt * 9);
+    // with the system "reduce motion" setting, camera moves are instant instead of eased
+    const k = REDUCED_MOTION ? 1 : 1 - Math.exp(-dt * 9);
     this.zoom += (this.tzoom - this.zoom) * k;
     if (this.anchor) {
       // keep the anchored world point under the cursor while zoom eases

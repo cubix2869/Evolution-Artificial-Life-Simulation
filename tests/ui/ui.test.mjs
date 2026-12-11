@@ -179,6 +179,12 @@ test('significant moments are captured and can be revisited', async () => {
   await page.getByText('1×', { exact: true }).first().click();
 });
 
+test('every icon-only button has an accessible name', async () => {
+  const unnamed = await page.$$eval('button.ibtn', (bs) => bs.filter((b) => !(b.getAttribute('aria-label') || b.textContent.trim())).length);
+  assert.equal(unnamed, 0);
+  assert.equal(await page.locator('.toasts[aria-live="polite"]').count(), 1);
+});
+
 test('ecosystem sound is off by default and toggles on and off', async () => {
   const btn = tip('Ecosystem sound');
   assert.doesNotMatch(await btn.getAttribute('class'), /\bon\b/);
