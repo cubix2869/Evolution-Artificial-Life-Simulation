@@ -306,6 +306,9 @@ input[type='text']:focus, select:focus, textarea:focus { border-color: #3a4650; 
   .topbar .exp > span:first-child { display: none; }
   .topbar { overflow: hidden; }
   .topbar .brand { letter-spacing: 0.3em; }
+  /* keep the clock and live dot on screen: drop the mean generation and the LIVE label */
+  .topbar .stat .mono.muted { display: none; }
+  .topbar .live { font-size: 0; gap: 0; }
   .toolbar { overflow-y: auto; }
   .bottombar { gap: 10px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
   .bottombar::-webkit-scrollbar { display: none; }
