@@ -32,6 +32,15 @@ function tx<T>(store: string, mode: IDBTransactionMode, fn: (s: IDBObjectStore) 
   }));
 }
 
+/** Saves are gzip-compressed in IndexedDB where the browser supports CompressionStream (about 4x smaller). */
+async function gzip(text: string): Promise<Blob | null> {
+  if (typeof CompressionStream === 'undefined') return null;
+  try { return await new Response(new Blob([text]).stream().pipeThrough(new CompressionStream('gzip'))).blob(); } catch { return null; }
+}
+async function gunzip(b: Blob): Promise<string> {
+  return new Response(b.stream().pipeThrough(new DecompressionStream('gzip'))).text();
+}
+
 export async function listSaves(): Promise<SaveMeta[]> {
   try {
     const all = await tx<{ meta: SaveMeta }[]>(STORE, 'readonly', (s) => s.getAll() as IDBRequest<{ meta: SaveMeta }[]>);
@@ -41,14 +50,15 @@ export async function listSaves(): Promise<SaveMeta[]> {
 
 export async function putSave(state: Record<string, unknown>, name: string, auto: boolean): Promise<SaveMeta> {
   const json = JSON.stringify(state);
+  const gz = await gzip(json);
   const settings = state.settings as { preset: string; seed: string };
   const meta: SaveMeta = {
     id: auto ? `auto:${settings.seed}` : `manual:${Date.now()}`,
     name, preset: settings.preset, seed: settings.seed, savedAt: Date.now(),
-    simTime: state.time as number, population: (state.organisms as unknown[]).length, auto, bytes: json.length,
+    simTime: state.time as number, population: (state.organisms as unknown[]).length, auto, bytes: gz ? gz.size : json.length,
     version: state.version as number,
   };
-  await tx(STORE, 'readwrite', (s) => s.put({ meta, json }));
+  await tx(STORE, 'readwrite', (s) => s.put(gz ? { meta, gz } : { meta, json }));
   await enforceLimit();
   return meta;
 }
@@ -67,9 +77,11 @@ async function enforceLimit() {
 }
 
 export async function loadSave(id: string): Promise<unknown> {
-  const r = await tx<{ json: string } | undefined>(STORE, 'readonly', (s) => s.get(id) as IDBRequest<{ json: string } | undefined>);
+  const r = await tx<{ json?: string; gz?: Blob } | undefined>(STORE, 'readonly', (s) => s.get(id) as IDBRequest<{ json?: string; gz?: Blob } | undefined>);
   if (!r) throw new Error('Save not found.');
-  try { return JSON.parse(r.json); } catch { throw new Error('Save data is corrupted (invalid JSON).'); }
+  let text: string;
+  try { text = r.gz ? await gunzip(r.gz) : (r.json ?? ''); } catch { throw new Error('Save data is corrupted (could not decompress).'); }
+  try { return JSON.parse(text); } catch { throw new Error('Save data is corrupted (invalid JSON).'); }
 }
 
 export async function deleteSave(id: string) {

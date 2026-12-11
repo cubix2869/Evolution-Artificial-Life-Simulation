@@ -1106,7 +1106,8 @@ export class Simulation {
       })),
       immigrationTimer: this.immigrationTimer,
       species: this.species.serialize(),
-      ancestry: this.ancestry.serialize(),
+      // living organisms' genomes are already stored above: don't store them twice
+      ancestry: (() => { const a = this.ancestry.serialize(); a.records = a.records.map((r) => (this.byId.has(r.id) ? { ...r, genome: null as unknown as Genome } : r)); return a; })(),
       history: this.history.serialize(),
       interventions: this.interventions,
       timeline: this.timeline,
@@ -1172,6 +1173,8 @@ export class Simulation {
       if (sim.settings.plasticity) o.brain.plasticity = 0.01;
       sim.organisms.push(o);
       sim.byId.set(o.id, o);
+      const rec = sim.ancestry.get(o.id);
+      if (rec && !rec.genome) rec.genome = o.genome;
       if (sim.isLab) sim.labSpin.set(o.id, 0);
     }
     return sim;
