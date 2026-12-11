@@ -169,7 +169,13 @@ export class Simulation {
     // Founders descend from a few random progenitors per architecture, heavily
     // varied, so the starting population is diverse but not n unrelated species.
     const progenitors: Genome[] = [];
-    for (const a of archs) for (let k = 0; k < 2; k++) progenitors.push(randomGenome(a, this.rng, this.ids));
+    // When predation is enabled, one progenitor lineage starts omnivorous so that
+    // carnivory is present from the beginning instead of having to cross a
+    // fitness valley (herbivores digest plants better as diet rises).
+    const omni = this.settings.predation ? Math.min(archs.length - 1, archs.indexOf('bilateral') >= 0 ? archs.indexOf('bilateral') : 0) : -1;
+    archs.forEach((a, ai) => {
+      for (let k = 0; k < 2; k++) progenitors.push(randomGenome(a, this.rng, this.ids, ai === omni && k === 1 ? { dietBias: 0.5 } : {}));
+    });
     for (let k = 0; k < n; k++) {
       const base = progenitors[k % progenitors.length];
       const g = mutateGenome(base, this.rng, this.ids, { rate: 2.5, intensity: 2, structural: true });
