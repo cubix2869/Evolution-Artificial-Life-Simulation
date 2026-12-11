@@ -70,7 +70,7 @@ input, select, textarea { font: inherit; color: var(--text); }
 .toolbar {
   position: absolute; left: 0; top: var(--topbar); bottom: var(--bottombar); width: var(--toolbar);
   display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 0;
-  background: rgba(8, 9, 11, 0.7); border-right: 1px solid var(--border-2); z-index: 15;
+  background: rgba(8, 9, 11, 0.7); border-right: 1px solid var(--border-2); z-index: 19; /* above panels and popovers so toolbar tooltips are never hidden */
   backdrop-filter: blur(6px);
 }
 .toolbar .sep { width: 22px; height: 1px; background: var(--border); margin: 8px 0; }

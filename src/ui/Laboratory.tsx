@@ -269,10 +269,13 @@ export function ExperimentPanel() {
           {ARCHITECTURES.map((a) => <label key={a} className="check"><input type="checkbox" checked={cfg.architectures.includes(a)} onChange={(e) => up((c) => { c.architectures = e.target.checked ? [...c.architectures, a] : c.architectures.filter((x: Architecture) => x !== a); })} />{a}</label>)}
         </span>
       </div>
-      {cfg.mode !== 'lab' && <>
-        <label className="check"><input type="checkbox" checked={cfg.predation} onChange={(e) => up((c) => { c.predation = e.target.checked; })} />Predation</label>{' '}
-        <label className="check" style={{ marginLeft: 14 }}><input type="checkbox" checked={cfg.sexual} onChange={(e) => up((c) => { c.sexual = e.target.checked; })} />Sexual reproduction</label>
-      </>}
+      {cfg.mode !== 'lab' && <div className="field"><span className="k">Rules</span>
+        <span style={{ gridColumn: '2 / 4', display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+          <label className="check"><input type="checkbox" checked={cfg.predation} onChange={(e) => up((c) => { c.predation = e.target.checked; })} />Predation</label>
+          <label className="check"><input type="checkbox" checked={cfg.sexual} onChange={(e) => up((c) => { c.sexual = e.target.checked; })} />Sexual reproduction</label>
+          <label className="check"><input type="checkbox" checked={!!cfg.development} onChange={(e) => up((c) => { c.development = e.target.checked; })} />Developmental growth</label>
+        </span>
+      </div>}
       <div style={{ marginTop: 18, display: 'flex', gap: 8 }}>
         <button className="btn primary" disabled={!cfg.architectures.length} onClick={() => newExperiment(cfg)}>Begin experiment</button>
         <button className="btn" onClick={() => up((c) => { c.seed = `${preset}-${Math.floor(Math.random() * 1e6).toString(36)}`; })}>New seed</button>
