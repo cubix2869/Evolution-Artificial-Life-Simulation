@@ -96,3 +96,45 @@ describe('bodies under crowding', () => {
     expect(worst).toBeLessThan(1.5);
   }, 60000);
 });
+
+describe('oar feathering', () => {
+  // a body with one pair of side limbs rowing in phase (a reciprocal stroke)
+  function rower(): Genome {
+    const rng = new Rng(11);
+    const g = randomGenome('bilateral', rng, new SimpleIdSource());
+    for (const s of g.segments) { s.strength = 0.8; s.stiffness = 0.8; s.range = 0.8; s.aniso = 6; }
+    return g;
+  }
+  function row(feather: boolean) {
+    const b = new Body(rower(), 0, 0, 0);
+    b.setFeathering(feather);
+    const c0 = b.com({ x: 0, y: 0 }); const x0 = c0.x, y0 = c0.y;
+    let t = 0;
+    for (let k = 0; k < 900; k++) {
+      // every joint swings back and forth with the same waveform: no travelling wave
+      for (let i = 1; i < b.n; i++) b.target[i] = 0.7 * Math.sin(2 * Math.PI * 1.2 * t);
+      b.step(PHYS.dt, 1);
+      t += PHYS.dt;
+    }
+    const c1 = b.com({ x: 0, y: 0 });
+    return { dist: Math.hypot(c1.x - x0, c1.y - y0), joint: b.maxJointError() };
+  }
+  it('lets a reciprocal limb stroke make headway that it cannot make without feathering', () => {
+    const off = row(false), on = row(true);
+    expect(on.dist).toBeGreaterThan(off.dist * 3 + 5);
+    expect(on.joint).toBeLessThan(0.5);
+  });
+  it('applies in full to limbs set off-axis and not at all to segments in line with their parent', () => {
+    const g = worm();
+    for (const sg of g.segments) sg.restAngle = 0;
+    g.segments[1].restAngle = Math.PI / 2;
+    g.segments[2].restAngle = 0.1;
+    const b = new Body(g, 0, 0, 0);
+    expect(b.featherK[1]).toBeCloseTo(1 - PHYS.feather, 12);
+    expect(b.featherK[2]).toBeGreaterThan(0);
+    expect(b.featherK[2]).toBeLessThan((1 - PHYS.feather) * 0.25);
+    for (let i = 3; i < b.n; i++) expect(b.featherK[i]).toBe(0);
+    b.setFeathering(false);
+    for (let i = 1; i < b.n; i++) expect(b.featherK[i]).toBe(0);
+  });
+});

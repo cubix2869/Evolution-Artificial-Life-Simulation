@@ -49,6 +49,7 @@ export function LaboratoryPanel() {
           <label className="check"><input type="checkbox" checked={s.sexual} onChange={(e) => setSetting('sexual', e.target.checked)} />Sexual reproduction (gene-aligned crossover with a nearby mate of the same cluster)</label><br />
           <label className="check"><input type="checkbox" checked={s.plasticity} onChange={(e) => setSetting('plasticity', e.target.checked)} />Lifetime Hebbian plasticity (not inherited)</label>
           <label className="check"><input type="checkbox" checked={!!s.development} onChange={(e) => setSetting('development', e.target.checked)} />Developmental growth (offspring born at 60% size with limb buds, grow to adult)</label>
+          <label className="check"><input type="checkbox" checked={s.feathering !== false} onChange={(e) => setSetting('feathering', e.target.checked)} />Limb feathering (limbs slip edge-on through the medium on the return stroke, so rowing works; off, only undulation swims well)</label>
           <Slider label="Cluster threshold" value={s.speciesThreshold} min={0.15} max={1} step={0.01} onChange={(v) => setSetting('speciesThreshold', v)} fmt={(v) => v.toFixed(2)} tip="Genetic distance below which organisms share a cluster" />
           <div className="label" style={{ margin: '16px 0 4px' }}>Ecology</div>
           <label className="check"><input type="checkbox" checked={s.predation} onChange={(e) => setSetting('predation', e.target.checked)} />Predation (prey at the mouth + feeding + carnivory)</label>
@@ -275,6 +276,7 @@ export function ExperimentPanel() {
           <label className="check"><input type="checkbox" checked={cfg.predation} onChange={(e) => up((c) => { c.predation = e.target.checked; })} />Predation</label>
           <label className="check"><input type="checkbox" checked={cfg.sexual} onChange={(e) => up((c) => { c.sexual = e.target.checked; })} />Sexual reproduction</label>
           <label className="check"><input type="checkbox" checked={!!cfg.development} onChange={(e) => up((c) => { c.development = e.target.checked; })} />Developmental growth</label>
+          <label className="check"><input type="checkbox" checked={cfg.feathering !== false} onChange={(e) => up((c) => { c.feathering = e.target.checked; })} />Limb feathering</label>
         </span>
       </div>}
       <div style={{ marginTop: 18, display: 'flex', gap: 8 }}>

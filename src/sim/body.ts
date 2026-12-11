@@ -141,16 +141,21 @@ export class Body {
       this.parent[i] = segs[i].parent;
       this.rest[i] = segs[i].restAngle;
       this.range[i] = segs[i].range;
-      if (i > 0) {
-        // power stroke sweeps the limb backward: away from the head for a limb
-        // set to the left (positive rest angle), the other way for one on the right
-        const sr = Math.sin(segs[i].restAngle);
-        this.featherK[i] = (1 - PHYS.feather) * Math.min(1, Math.abs(sr) * 2);
-        this.featherSide[i] = Math.sign(sr);
-      }
     }
+    this.setFeathering(true);
     this.applyScale(g, scale);
     this.place(x, y, angle);
+  }
+
+  /** Turn oar feathering on or off (see PHYS.feather). */
+  setFeathering(on: boolean) {
+    for (let i = 1; i < this.n; i++) {
+      // power stroke sweeps the limb backward: away from the head for a limb
+      // set to the left (positive rest angle), the other way for one on the right
+      const sr = Math.sin(this.rest[i]);
+      this.featherK[i] = on ? (1 - PHYS.feather) * Math.min(1, Math.abs(sr) * 2) : 0;
+      this.featherSide[i] = Math.sign(sr);
+    }
   }
 
   /** Current developmental scale (1 = adult size from the genome). */

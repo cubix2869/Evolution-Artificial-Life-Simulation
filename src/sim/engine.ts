@@ -229,6 +229,7 @@ export class Simulation {
   addOrganism(g: Genome, x: number, y: number, angle: number, parent: Organism | null, manual: boolean, energyFrac = 0.6, energy?: number, parent2?: Organism | null, scale = 1): Organism {
     const p = this.safePoint(x, y);
     const o = new Organism(this.nextOrgId++, g, p.x, p.y, angle, 0, this.time, scale);
+    if (this.settings.feathering === false) o.body.setFeathering(false);
     o.energy = energy !== undefined ? Math.min(energy, o.Emax) : o.Emax * energyFrac;
     o.manual = manual;
     if (!parent) this.ledger.seeded += o.energy + o.mass * ENERGY.buildPerMass;
@@ -1235,6 +1236,7 @@ export class Simulation {
     if (key.startsWith('world.')) (this.world.settings as unknown as Record<string, unknown>)[last] = value;
     if (key === 'speciesThreshold') this.species.threshold = value as number;
     if (key === 'plasticity') for (const o of this.organisms) o.brain.plasticity = value ? 0.01 : 0;
+    if (key === 'feathering') for (const o of this.organisms) o.body.setFeathering(value !== false);
     this.intervention('Setting changed', `${key}: ${fmtVal(old)} → ${fmtVal(value)}`);
   }
 
@@ -1377,6 +1379,7 @@ export class Simulation {
       if (!isGenomeLike(s.genome)) continue;
       validateGenome(s.genome, sim.rng, sim.ids);
       const o = new Organism(s.id, s.genome, s.body.x[0], s.body.y[0], s.body.a[0], s.energy, s.birthTime, typeof s.rt?.growth === 'number' ? s.rt.growth : 1);
+      if (sim.settings.feathering === false) o.body.setFeathering(false);
       if (s.body.x.length === o.body.n) {
         o.body.x.set(s.body.x); o.body.y.set(s.body.y); o.body.a.set(s.body.a);
         o.body.vx.set(s.body.vx); o.body.vy.set(s.body.vy); o.body.w.set(s.body.w);
