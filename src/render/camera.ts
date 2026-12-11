@@ -24,7 +24,12 @@ export class Camera {
 
   overview(instant = false) {
     this.tx = this.worldW / 2; this.ty = this.worldH / 2;
-    this.tzoom = Math.max(this.minZoom, Math.min(this.viewW / (this.worldW * 1.04), this.viewH / (this.worldH * 1.04)));
+    const contain = Math.min(this.viewW / (this.worldW * 1.04), this.viewH / (this.worldH * 1.04));
+    const cover = Math.max(this.viewW / this.worldW, this.viewH / this.worldH);
+    // On a tall, narrow screen (a phone held upright) "contain" leaves most of the
+    // screen empty; fill the height instead, up to 2.4x closer, and let the user pan.
+    const portrait = this.viewH > this.viewW * 1.25;
+    this.tzoom = Math.max(this.minZoom, portrait ? Math.min(cover, contain * 2.4) : contain);
     this.anchor = null;
     if (instant) { this.x = this.tx; this.y = this.ty; this.zoom = this.tzoom; }
   }
