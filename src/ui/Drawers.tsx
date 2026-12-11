@@ -134,6 +134,7 @@ function Help() {
         <p><b>Small or large offspring.</b> Tick Laboratory → Conditions → Developmental growth. Offspring are born small and grow, and their birth size is itself a gene: watch Observation → Physical → Mean birth size, or a selected organism's Birth size in the inspector.</p>
         <p><b>Winters.</b> Start FROST or SCARCITY from New experiment and watch Observation → Population around the first winter (about 12–18 simulated minutes), then Evolutionary history → Trait history for temperature tolerance.</p>
         <p><b>Predators.</b> Select an organism with mandibles (a carnivore) and follow it with F. Observation → Mortality shows how many deaths are kills, and the Energy tab how much of all intake comes from predation.</p>
+        <p><b>Evolve chemotaxis.</b> Start THE LONG WALK, then choose Laboratory → Trial → Objective → Reach a resource. At MAX, within a minute or two (about 75–150 generations) most populations learn to move up the smell gradient toward the resource from any start. Laboratory → Conditions → Rhythmic motor control gives them a different motor system to evolve with.</p>
         <p><b>Breed a swimmer.</b> Start THE LONG WALK from New experiment, let it run for a few minutes at MAX, keep the best with Laboratory → Trial → Save to specimens, then start an ecosystem and place it with Hall of specimens → Introduce.</p>
       </div>
       <div className="label" style={{ marginBottom: 6 }}>Model notes</div>
