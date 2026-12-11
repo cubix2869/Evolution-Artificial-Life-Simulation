@@ -9,7 +9,7 @@ Measurements and the reasoning behind each change are in [STATUS.md](STATUS.md).
 - **New chart:** population by founding body plan (Observation → Species).
 - **Predation that lasts:** every body plan gets an omnivorous ancestor, bites reach prey at the mouth, and bites are stronger. Carnivores now last 10–15 minutes at least, and on some seeds the full hour.
 - **Climate drift** (GENESIS uses 0.5): slow warming and cooling cycles and recurring dry eras, so long runs keep changing.
-- **Developmental growth** (opt-in): offspring are born small, with limb buds that grow out as they develop.
+- **Developmental growth** (opt-in): offspring are born small, with limb buds that grow out as they develop. Birth size is an evolvable gene, so lineages can trade many small, cheap offspring against fewer large ones. It shows in the inspector and in a Physical chart while growth is on.
 - **Limb duplication:** a rare mutation that copies a whole limb together with its motor wiring.
 - **Winter fixes:** FROST and SCARCITY could starve down to the immigration floor in their first winter, which earlier 10-minute checks never reached. Founders' preferred temperature now follows the world's climate, and both presets were retuned. Every preset now gets through a full winter without immigrants (checked over 1,300 s).
 
@@ -22,12 +22,13 @@ Measurements and the reasoning behind each change are in [STATUS.md](STATUS.md).
 ### Saves and performance
 - Saves are about half the size: a one-hour run is 10.6 MB raw and 2.7 MB compressed (it was about 20 MB and 3.4 MB). Dead ancestors are stored as changes from their parent's genome (save format v2; v1 files still load).
 - A loaded run now continues with identical lineage records, as well as identical organisms.
-- Physics is about 15% faster (fewer joint-solver iterations, tighter collision bounds), with results checked to be unchanged.
+- Physics is about 20% faster (fewer joint-solver iterations, tighter collision bounds, rock collisions skipped where a per-cell distance bound rules them out, cheaper sensing), with results checked to be unchanged.
+- A 12-minute browser soak at MAX speed simulated 3 h 47 min of GENESIS (about 19× real time) with no errors and a steady interface heap.
 - Memory stays flat over an hour (48 MB live heap).
 
 ### Tried and not kept (details in STATUS.md)
 - Crowding disease, thicket drag, a gape limit on bites and grazing at limb tips, as ways to stop the worm sweep. Oar feathering fixed the real cause.
-- A prey-bearing sense, a gentler plant penalty for omnivores, a square-root food sense, contrast-based smell and a two-hemisphere brain. None of them made carnivores last longer or got steering to evolve.
+- A prey-bearing sense, a gentler plant penalty for omnivores, a square-root food sense, contrast-based smell, a two-hemisphere brain and a dedicated left-right turn command. None of them made carnivores last longer or got steering to evolve.
 
 ### Tools
 - `scripts/min-pop.ts` (lowest population through a winter), `scripts/long-run.ts`, `scripts/lineage-probe.ts`, `scripts/predation-probe.ts`, `scripts/signal-probe.ts`, `scripts/sexual-probe.ts`.
