@@ -897,13 +897,25 @@ export class Simulation {
     const genomes: Genome[] = [];
     for (let k = 0; k < L.populationSize; k++) genomes.push(randomGenome(archs[k % archs.length], this.rng, this.ids));
     this.labTarget = { x: this.world.W * 0.82, y: this.world.H * 0.5 };
-    if (L.objective === 'target') {
-      // a single rich resource deposit
-      for (let i = 0; i < this.world.R.length; i++) this.world.R[i] = 0;
-      this.world.settings.regen = 0;
-      this.world.paintResource(this.labTarget.x, this.labTarget.y, 90, KMAX * 2, 1);
-    }
+    if (L.objective === 'target') this.world.settings.regen = 0;
     this.placeLab(genomes, []);
+  }
+
+  /**
+   * Target trials: a rich deposit plus a faint trail of food that thickens
+   * toward it across the whole arena (like a chemotaxis assay), so the target
+   * can be sensed from the start line and steering toward it can be selected.
+   * Reset before every trial so earlier trials don't deplete it.
+   */
+  private paintTargetArena() {
+    const w = this.world, t = this.labTarget;
+    const reach = w.W * 0.75;
+    for (let gy = 0; gy < w.GH; gy++) for (let gx = 0; gx < w.GW; gx++) {
+      const i = gy * w.GW + gx;
+      const d = Math.hypot((gx + 0.5) * CELL - t.x, (gy + 0.5) * CELL - t.y);
+      w.R[i] = KMAX * 0.35 * Math.max(0, 1 - d / reach);
+    }
+    w.paintResource(t.x, t.y, 90, KMAX * 2, 1);
   }
 
   private placeLab(genomes: Genome[], parents: (Organism | null)[]) {
@@ -919,9 +931,12 @@ export class Simulation {
     this.labHeading = this.rng.range(-Math.PI, Math.PI);
     this.labSpin.clear();
     const target = this.settings.lab.objective === 'target';
+    if (target) this.paintTargetArena();
     genomes.forEach((g, k) => {
       let x = x0 + (k % cols) * spacing, y = y0 + Math.floor(k / cols) * spacing;
-      if (target) { x = w.W * 0.18 + (k % 6) * 30; y = w.H * 0.5 + (Math.floor(k / 6) - 3) * 60; }
+      // target trials start within a trial's swimming range of the deposit (about
+      // 300 units; a 20 s trial covers 80-150), so heading toward it pays off
+      if (target) { x = this.labTarget.x - 300 + (k % 6) * 30; y = w.H * 0.5 + (Math.floor(k / 6) - 3) * 60; }
       const o = this.addOrganism(g, x, y, this.labHeading, parents[k] ?? null, false, 1);
       const c = o.body.com({ x: 0, y: 0 });
       o.startX = c.x; o.startY = c.y;
