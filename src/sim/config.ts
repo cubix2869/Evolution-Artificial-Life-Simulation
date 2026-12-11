@@ -141,7 +141,9 @@ export const PRESETS: PresetInfo[] = [
   }),
   preset('frost', 'FROST', 'A cold world with slow regeneration. Metabolic trade-offs and temperature tolerance.', (s) => {
     s.world.tempBase = -0.6;
-    s.world.regen = 0.025;
+    // cold already slows plant growth; at the default 0.025 two of thirteen
+    // seeds fell to about 10 organisms in the first winter (one needed immigrants)
+    s.world.regen = 0.035;
     s.world.waterLevel = -0.4;
     // winters cut plant capacity about fourfold; at 0.3 the first winter
     // starved some runs down to the immigration floor (measured over 1,300 s)
