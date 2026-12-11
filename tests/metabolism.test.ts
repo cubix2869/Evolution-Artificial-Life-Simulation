@@ -140,6 +140,12 @@ describe('evolution', () => {
     // the pairing survives a save
     const back = Simulation.deserialize(JSON.parse(JSON.stringify(sim.serialize())));
     expect(Array.from(back.labPair.entries())).toEqual(Array.from(sim.labPair.entries()));
+    // switching objective restarts the generation: one body per genome, then pairs again
+    sim.setSetting('lab.objective', 'distance');
+    expect(sim.organisms.length).toBe(6);
+    expect(sim.labPair.size).toBe(0);
+    sim.setSetting('lab.objective', 'target');
+    check();
   });
 
   it('rhythmic motor control strokes each joint at the oscillator frequency with brain-set amplitude', () => {

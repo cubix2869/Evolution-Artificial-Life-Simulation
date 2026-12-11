@@ -214,7 +214,7 @@ function Trial() {
         <select value={s.lab.objective} onChange={(e) => setSetting('lab.objective', e.target.value)} style={{ gridColumn: '2 / 4' }}>
           <option value="distance">Travel as far as possible (displacement − energy − spin)</option>
           <option value="efficiency">Distance per unit energy</option>
-          <option value="target">Reach a resource (new trial required)</option>
+          <option value="target">Reach a resource (chemotaxis)</option>
         </select>
       </div>
       {s.lab.objective === 'target' && <div className="note" style={{ marginBottom: 10 }}>Chemotaxis assay: the resource sits in a cone of food that can be smelt from every start. Each genome swims twice from the same spot, 300 units away, facing opposite ways round the resource, and is scored on the average, so only movement guided by the senses pays off.</div>}

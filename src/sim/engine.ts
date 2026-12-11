@@ -1330,6 +1330,22 @@ export class Simulation {
     if (key === 'plasticity') for (const o of this.organisms) o.brain.plasticity = value ? 0.01 : 0;
     if (key === 'feathering') for (const o of this.organisms) o.body.setFeathering(value !== false);
     if (key === 'cpg') for (const o of this.organisms) o.cpg = !!value;
+    if (key === 'lab.objective' && this.isLab && old !== value && (old === 'target' || value === 'target')) {
+      // target trials use a different arena and paired starts: restart the
+      // current generation in it right away, one entry per genome
+      this.world.settings.regen = value === 'target' ? 0 : this.settings.world.regen;
+      const seen = new Set<number>();
+      const genomes: Genome[] = [], parents: Organism[] = [];
+      for (const o of this.organisms) {
+        const twin = this.labPair.get(o.id);
+        if (twin !== undefined && seen.has(twin)) continue;
+        seen.add(o.id);
+        const g = cloneGenome(o.genome); g.id = this.ids.nextGenomeId(); g.mutations = [];
+        genomes.push(g); parents.push(o);
+      }
+      this.labTimer = 0;
+      this.placeLab(genomes, parents);
+    }
     this.intervention('Setting changed', `${key}: ${fmtVal(old)} → ${fmtVal(value)}`);
   }
 
