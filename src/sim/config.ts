@@ -134,7 +134,9 @@ export const PRESETS: PresetInfo[] = [
     s.world.tempBase = -0.6;
     s.world.regen = 0.025;
     s.world.waterLevel = -0.4;
-    s.world.seasonAmplitude = 0.3;
+    // winters cut plant capacity about fourfold; at 0.3 the first winter
+    // starved some runs down to the immigration floor (measured over 1,300 s)
+    s.world.seasonAmplitude = 0.2;
     s.initialPopulation = 130;
   }),
   preset('archipelago', 'ARCHIPELAGO', 'Resource-rich zones separated by difficult terrain. Movement efficiency and ecological isolation.', (s) => {

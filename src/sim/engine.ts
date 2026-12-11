@@ -191,9 +191,12 @@ export class Simulation {
     // to cross a fitness valley (herbivores digest plants better as diet rises),
     // and it is not tied to the fate of one body plan.
     const omni = !!this.settings.predation;
+    // Progenitors come from the world they are seeded into: their preferred
+    // temperature is centred on its base climate (in FROST, the cold).
+    const tc = this.settings.world.tempBase;
     archs.forEach((a) => {
-      for (let k = 0; k < 2; k++) progenitors.push(randomGenome(a, this.rng, this.ids));
-      if (omni) progenitors.push(randomGenome(a, this.rng, this.ids, { dietBias: 0.5 }));
+      for (let k = 0; k < 2; k++) progenitors.push(randomGenome(a, this.rng, this.ids, { tempCentre: tc }));
+      if (omni) progenitors.push(randomGenome(a, this.rng, this.ids, { dietBias: 0.5, tempCentre: tc }));
     });
     for (let k = 0; k < n; k++) {
       const base = progenitors[k % progenitors.length];
@@ -710,7 +713,7 @@ export class Simulation {
       if (this.immigrationTimer > 2) {
         this.immigrationTimer = 0;
         const archs = this.settings.architectures.length ? this.settings.architectures : ARCHITECTURES;
-        const g = randomGenome(this.rng.pick(archs), this.rng, this.ids);
+        const g = randomGenome(this.rng.pick(archs), this.rng, this.ids, { tempCentre: this.settings.world.tempBase });
         const p = this.randomSpawnPoint();
         this.addOrganism(g, p.x, p.y, this.rng.range(-Math.PI, Math.PI), null, false, 0.6);
         this.log('system', 'Immigrant introduced', 'population below minimum (experimental rule)');
@@ -1007,7 +1010,7 @@ export class Simulation {
       let g: Genome | null = null;
       if (kind === 'random') {
         const arch = (ARCHITECTURES.includes(opts.arch as Architecture) ? opts.arch : this.rng.pick(ARCHITECTURES)) as Architecture;
-        g = randomGenome(arch, this.rng, this.ids);
+        g = randomGenome(arch, this.rng, this.ids, { tempCentre: this.settings.world.tempBase });
       } else if (kind === 'clone') {
         const src = opts.sourceId ? (this.byId.get(opts.sourceId)?.genome ?? this.ancestry.get(opts.sourceId)?.genome) : undefined;
         if (!src) break;

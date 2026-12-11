@@ -292,11 +292,12 @@ export function randomMorphology(arch: Architecture, rng: Rng, ids: IdSource): S
   return s;
 }
 
-export function randomBio(rng: Rng, opts: { dietBias?: number } = {}): BioGenes {
+/** `tempCentre` centres the preferred temperature on the climate the organism is seeded into. */
+export function randomBio(rng: Rng, opts: { dietBias?: number; tempCentre?: number } = {}): BioGenes {
   return {
     metabolism: rng.range(0.85, 1.15),
     storage: rng.range(0.85, 1.15),
-    tempOpt: rng.range(-0.3, 0.3),
+    tempOpt: clamp((opts.tempCentre ?? 0) + rng.range(-0.3, 0.3), -1, 1),
     tempTol: rng.range(0.25, 0.45),
     reproThreshold: rng.range(0.6, 0.85),
     offspringInvest: rng.range(0.3, 0.45),
@@ -382,7 +383,7 @@ export function randomBrain(segments: SegmentGene[], rng: Rng, ids: IdSource, hi
   return b;
 }
 
-export function randomGenome(arch: Architecture, rng: Rng, ids: IdSource, opts: { dietBias?: number } = {}): Genome {
+export function randomGenome(arch: Architecture, rng: Rng, ids: IdSource, opts: { dietBias?: number; tempCentre?: number } = {}): Genome {
   const segments = randomMorphology(arch, rng, ids);
   // Founders of every body plan start in the same size range, so no plan gets an
   // arbitrary head start from its template (larger bodies store more energy per
