@@ -30,16 +30,6 @@ Other scripts:
 
 Requires Node 20 or newer.
 
-## Deploying to Vercel
-
-The repository includes `vercel.json`, so no extra configuration is needed.
-
-1. Push the repository to GitHub.
-2. In Vercel, choose **Add New → Project** and import the repository.
-3. Vercel detects Vite and uses `npm run build` with output directory `dist`. Leave the defaults and deploy.
-
-Every push to `main` then redeploys automatically. The output is a fully static site, so any static host (Netlify, GitHub Pages, Cloudflare Pages) also works if you serve `dist/`.
-
 ## Using it
 
 - **Begin experiment** starts the GENESIS preset. **Open laboratory** starts THE LONG WALK, a controlled locomotion experiment with an explicit fitness function.
