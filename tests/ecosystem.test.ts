@@ -124,6 +124,36 @@ describe('world', () => {
   });
 });
 
+describe('brushes', () => {
+  it('paint plants, rock, resistance and temperature within their limits', () => {
+    const s = getPreset('genesis').build();
+    const w = new World({ ...s.world, width: 640, height: 640 }, new Rng('brush'));
+    // pick a dry land cell well inside the map
+    let x = 320, y = 320;
+    for (let k = 0; k < 400 && (w.isWater(w.idx(x, y)) || w.rock[w.idx(x, y)]); k++) { x = 120 + ((k * 37) % 400); y = 120 + ((k * 91) % 400); }
+    const i = w.idx(x, y);
+    expect(w.paintResource(x, y, 40, 1e6, 0)).toBeGreaterThan(0);
+    expect(w.R[i]).toBeCloseTo(200 * 2.5, 3); // capped at 2.5 × the plant maximum
+    w.paintResource(x, y, 40, -1e6, 0);
+    expect(w.R[i]).toBe(0);
+    for (let k = 0; k < 20; k++) { w.paintResistance(x, y, 40, 1); w.paintTemperature(x, y, 40, 1); }
+    expect(w.resist[i]).toBeLessThanOrEqual(3);
+    expect(w.tempOff[i]).toBeLessThanOrEqual(1.5);
+    expect(w.temperatureAt(i)).toBeGreaterThan(w.temperatureAt(w.idx(x + 200 < 640 ? x + 200 : x - 200, y)));
+    for (let k = 0; k < 40; k++) { w.paintResistance(x, y, 40, -1); w.paintTemperature(x, y, 40, -1); }
+    expect(w.resist[i]).toBeGreaterThanOrEqual(0.5);
+    expect(w.tempOff[i]).toBeGreaterThanOrEqual(-1.5);
+    w.paintResource(x, y, 40, 100, 0);
+    const v = w.terrainVersion;
+    w.paintRock(x, y, 20, true);
+    expect(w.rock[i]).toBe(1);
+    expect(w.R[i]).toBe(0); // rock clears plants
+    expect(w.terrainVersion).toBe(v + 1); // so the renderer redraws the terrain
+    w.paintRock(x, y, 20, false);
+    expect(w.rock[i]).toBe(0);
+  });
+});
+
 describe('climate drift', () => {
   it('is off by default, changes temperature and moisture slowly when on, and survives a save', () => {
     const s = getPreset('genesis').build();
