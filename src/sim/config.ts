@@ -36,6 +36,8 @@ export interface SimSettings {
   development?: boolean;
   /** Oar feathering of limbs on the return stroke (on unless false). */
   feathering?: boolean;
+  /** Rhythmic motor control: brain outputs set stroke amplitudes of a built-in oscillation (off by default). */
+  cpg?: boolean;
   /** Identifies one experiment run across saves, forks and reloads (set when the run starts). */
   runId?: string;
   speciesThreshold: number;

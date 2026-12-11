@@ -1,4 +1,4 @@
-import { Body } from './body';
+import { Body, segmentDepths } from './body';
 import { Brain } from './brain';
 import { Genome, jointInLabel, jointOutLabel } from './genome';
 import { clamp, TAU } from './math';
@@ -109,6 +109,15 @@ export class Organism {
   private prevY: number;
   private jointIn: number[] = [];
   private jointOut: number[] = [];
+  /**
+   * Rhythmic motor control (optional rule): each joint follows an oscillation
+   * at the genome's oscillator frequency, with a phase lag down the body (a
+   * travelling wave) and mirrored strokes on opposite sides; the brain's joint
+   * output sets the stroke amplitude instead of the joint angle.
+   */
+  cpg = false;
+  private cpgLag: number[] = [];
+  private cpgSide: number[] = [];
   mass: number;
   mass75: number;
   basalRate: number;
@@ -138,6 +147,11 @@ export class Organism {
     for (let i = 1; i < genome.segments.length; i++) {
       this.jointIn.push(this.brain.inIndex.get(jointInLabel(genome.segments[i].id)) ?? -1);
       this.jointOut.push(this.brain.outIndex.get(jointOutLabel(genome.segments[i].id)) ?? -1);
+    }
+    const depth = segmentDepths(genome);
+    for (let i = 1; i < genome.segments.length; i++) {
+      this.cpgLag.push(depth[i] * 0.9);
+      this.cpgSide.push(Math.sign(Math.sin(genome.segments[i].restAngle)) || 1);
     }
     this.phase = (id * 0.618) % 1 * TAU;
   }
@@ -267,9 +281,11 @@ export class Organism {
     const br = this.brain;
     br.step();
     const b = this.body;
-    for (let j = 0; j < this.jointOut.length; j++) {
-      const oi = this.jointOut[j];
-      if (oi >= 0) b.target[j + 1] = br.output[oi] * b.range[j + 1];
+    if (!this.cpg) {
+      for (let j = 0; j < this.jointOut.length; j++) {
+        const oi = this.jointOut[j];
+        if (oi >= 0) b.target[j + 1] = br.output[oi] * b.range[j + 1];
+      }
     }
     this.effort = 0.5 + 0.5 * br.out('effort');
     this.feed = br.out('feed');
@@ -278,8 +294,19 @@ export class Organism {
   }
 
   /** Physics step; returns mechanical energy spent. */
-  physics(dt: number, world: World): number {
+  physics(dt: number, world: World, time = 0): number {
     const b = this.body;
+    if (this.cpg) {
+      // phase from the clock, so it is smooth between brain updates and needs no saved state
+      const ph = TAU * this.genome.bio.oscFreq * (time - this.birthTime) + ((this.id * 0.618) % 1) * TAU;
+      const out = this.brain.output;
+      for (let j = 0; j < this.jointOut.length; j++) {
+        const oi = this.jointOut[j];
+        if (oi < 0) continue;
+        const amp = 0.5 + 0.5 * out[oi];
+        b.target[j + 1] = amp * Math.sin(ph - this.cpgLag[j]) * this.cpgSide[j] * b.range[j + 1];
+      }
+    }
     b.resistance = world.resistanceAt(b.x[0], b.y[0]);
     b.step(dt, this.effort);
     const move = b.lastWork * ENERGY.movePerWork + b.lastEffort * ENERGY.activation * dt;

@@ -112,6 +112,57 @@ describe('evolution', () => {
     expect(late).toBeGreaterThan(early);
   }, 120000);
 
+  it('target trials run each genome twice from mirrored starts and score it on the mean', () => {
+    const s = getPreset('longwalk').build();
+    s.seed = 'pair';
+    s.lab.populationSize = 6; s.lab.objective = 'target'; s.lab.evalTime = 4;
+    const sim = new Simulation(s);
+    const check = () => {
+      expect(sim.organisms.length).toBe(12);
+      for (const o of sim.organisms) {
+        const twin = sim.byId.get(sim.labPair.get(o.id)!)!;
+        expect(twin).toBeDefined();
+        expect(twin.genome.segments.length).toBe(o.genome.segments.length);
+        expect(twin.genome.brain.wOut).toEqual(o.genome.brain.wOut);
+        // same start point (root), opposite headings
+        expect(Math.hypot(twin.body.x[0] - o.body.x[0], twin.body.y[0] - o.body.y[0])).toBeLessThan(1e-6);
+        const dh = Math.atan2(Math.sin(twin.body.a[0] - o.body.a[0]), Math.cos(twin.body.a[0] - o.body.a[0]));
+        expect(Math.abs(Math.abs(dh) - Math.PI)).toBeLessThan(1e-9);
+        // every start is 300 units from the target
+        expect(Math.hypot(o.body.x[0] - sim.labTarget.x, o.body.y[0] - sim.labTarget.y)).toBeCloseTo(300, 0);
+      }
+    };
+    check();
+    for (let i = 0; i < 4 * 60 + 10 && sim.labGeneration === 0; i++) sim.step();
+    expect(sim.labGeneration).toBe(1);
+    expect(sim.labStats.length).toBe(1);
+    check();
+    // the pairing survives a save
+    const back = Simulation.deserialize(JSON.parse(JSON.stringify(sim.serialize())));
+    expect(Array.from(back.labPair.entries())).toEqual(Array.from(sim.labPair.entries()));
+  });
+
+  it('rhythmic motor control strokes each joint at the oscillator frequency with brain-set amplitude', () => {
+    const s = world('cpg', { pop: 4 });
+    s.cpg = true;
+    const sim = new Simulation(s);
+    const o = sim.organisms.find((x) => x.body.n >= 3)!;
+    expect(o.cpg).toBe(true);
+    // a fully negative output silences the joint, a fully positive one gives the full range
+    o.brain.output.fill(-1);
+    o.physics(1 / 60, sim.world, 3.3);
+    for (let i = 1; i < o.body.n; i++) expect(o.body.target[i]).toBeCloseTo(0, 12);
+    o.brain.output.fill(1);
+    const seen = new Set<number>();
+    for (let k = 0; k < 30; k++) { o.physics(1 / 60, sim.world, 3.3 + k * 0.05); seen.add(+o.body.target[1].toFixed(6)); expect(Math.abs(o.body.target[1])).toBeLessThanOrEqual(o.body.range[1] + 1e-12); }
+    expect(seen.size).toBeGreaterThan(10);
+    // exact continuation after a save with the rule on
+    run(sim, 2);
+    const back = Simulation.deserialize(JSON.parse(JSON.stringify(sim.serialize())));
+    run(sim, 3); run(back, 3);
+    expect(back.organisms.map((x) => x.body.x[0])).toEqual(sim.organisms.map((x) => x.body.x[0]));
+  });
+
   it('population statistics match the actual population and ancestry stays consistent', () => {
     const sim = new Simulation(world('stats', { pop: 50 }));
     run(sim, 60);

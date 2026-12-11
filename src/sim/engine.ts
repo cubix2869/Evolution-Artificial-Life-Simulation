@@ -135,6 +135,8 @@ export class Simulation {
   labBestEver: { fitness: number; genome: Genome | null; generation: number } = { fitness: -Infinity, genome: null, generation: 0 };
   labHeading = 0;
   labTarget = { x: 0, y: 0 };
+  /** Target trials: each organism's mirrored twin (same genome, opposite start heading). */
+  labPair = new Map<number, number>();
   private labSpin = new Map<number, number>();
   private nbBuf: Organism[] = [];
   private nbOut: Neighbor[] = [];
@@ -231,6 +233,7 @@ export class Simulation {
     const p = this.safePoint(x, y);
     const o = new Organism(this.nextOrgId++, g, p.x, p.y, angle, 0, this.time, scale);
     if (this.settings.feathering === false) o.body.setFeathering(false);
+    if (this.settings.cpg) o.cpg = true;
     o.energy = energy !== undefined ? Math.min(energy, o.Emax) : o.Emax * energyFrac;
     o.manual = manual;
     if (!parent) this.ledger.seeded += o.energy + o.mass * ENERGY.buildPerMass;
@@ -309,7 +312,7 @@ export class Simulation {
     const t1 = now();
     for (const o of this.organisms) {
       o.body.touch.fill(0);
-      const e = o.physics(dt, w);
+      const e = o.physics(dt, w, this.time);
       o.moveAcc += e;
     }
     this.updateBounds();
@@ -952,18 +955,19 @@ export class Simulation {
   }
 
   /**
-   * Target trials: a rich deposit plus a faint trail of food that thickens
-   * toward it across the whole arena (like a chemotaxis assay), so the target
-   * can be sensed from the start line and steering toward it can be selected.
-   * Reset before every trial so earlier trials don't deplete it.
+   * Target trials: a rich deposit inside a cone of food that thickens toward
+   * it (like a chemotaxis assay), so the target can be smelt from every start
+   * and moving up the gradient can be selected. The cone reaches 450 units, so
+   * the two smell senses differ by about ten times more than with the earlier
+   * arena-wide trail. Reset before every trial so earlier trials don't deplete it.
    */
   private paintTargetArena() {
     const w = this.world, t = this.labTarget;
-    const reach = w.W * 0.75;
+    const reach = 450;
     for (let gy = 0; gy < w.GH; gy++) for (let gx = 0; gx < w.GW; gx++) {
       const i = gy * w.GW + gx;
       const d = Math.hypot((gx + 0.5) * CELL - t.x, (gy + 0.5) * CELL - t.y);
-      w.R[i] = KMAX * 0.35 * Math.max(0, 1 - d / reach);
+      w.R[i] = KMAX * Math.max(0, 1 - d / reach);
     }
     w.paintResource(t.x, t.y, 90, KMAX * 2, 1);
   }
@@ -982,11 +986,25 @@ export class Simulation {
     this.labSpin.clear();
     const target = this.settings.lab.objective === 'target';
     if (target) this.paintTargetArena();
+    this.labPair.clear();
+    if (target) {
+      // Each genome swims twice from the same start, 300 units from the target,
+      // facing along the circle round it in opposite directions, and is scored
+      // on the mean of the two trials. Any fixed swimming pattern then moves it
+      // toward the target in one trial as much as away in the other, so only
+      // behaviour guided by the senses scores. (A single shared start heading
+      // let luck decide which swimmers did well.)
+      genomes.forEach((g, k) => {
+        const th = Math.PI + (n > 1 ? k / (n - 1) - 0.5 : 0) * 1.4;
+        const x = this.labTarget.x + Math.cos(th) * 300, y = this.labTarget.y + Math.sin(th) * 300;
+        const pair = [th + Math.PI / 2, th - Math.PI / 2].map((h, j) => this.addOrganism(j ? cloneGenome(g) : g, x, y, h, parents[k] ?? null, false, 1));
+        for (const o of pair) { const c = o.body.com({ x: 0, y: 0 }); o.startX = c.x; o.startY = c.y; this.labSpin.set(o.id, 0); }
+        this.labPair.set(pair[0].id, pair[1].id); this.labPair.set(pair[1].id, pair[0].id);
+      });
+      return;
+    }
     genomes.forEach((g, k) => {
       let x = x0 + (k % cols) * spacing, y = y0 + Math.floor(k / cols) * spacing;
-      // target trials start within a trial's swimming range of the deposit (about
-      // 300 units; a 20 s trial covers 80-150), so heading toward it pays off
-      if (target) { x = this.labTarget.x - 300 + (k % 6) * 30; y = w.H * 0.5 + (Math.floor(k / 6) - 3) * 60; }
       const o = this.addOrganism(g, x, y, this.labHeading, parents[k] ?? null, false, 1);
       const c = o.body.com({ x: 0, y: 0 });
       o.startX = c.x; o.startY = c.y;
@@ -1019,7 +1037,16 @@ export class Simulation {
 
   labNextGeneration() {
     const L = this.settings.lab;
-    const scored = this.organisms.map((o) => ({ o, ...this.labFitness(o) })).sort((a, b) => b.fitness - a.fitness);
+    let scored = this.organisms.map((o) => ({ o, ...this.labFitness(o) }));
+    if (this.labPair.size) {
+      // paired target trials: score each genome once, on the mean of its two trials
+      const byId = new Map(scored.map((x) => [x.o.id, x]));
+      scored = scored.filter((x) => (this.labPair.get(x.o.id) ?? -1) > x.o.id && byId.has(this.labPair.get(x.o.id)!)).map((x) => {
+        const y = byId.get(this.labPair.get(x.o.id)!)!;
+        return { ...x, fitness: (x.fitness + y.fitness) / 2, dist: (x.dist + y.dist) / 2, energy: (x.energy + y.energy) / 2 };
+      });
+    }
+    scored.sort((a, b) => b.fitness - a.fitness);
     if (!scored.length) return;
     const fits = scored.map((s) => s.fitness);
     const mean = fits.reduce((a, b) => a + b, 0) / fits.length;
@@ -1302,6 +1329,7 @@ export class Simulation {
     if (key === 'speciesThreshold') this.species.threshold = value as number;
     if (key === 'plasticity') for (const o of this.organisms) o.brain.plasticity = value ? 0.01 : 0;
     if (key === 'feathering') for (const o of this.organisms) o.body.setFeathering(value !== false);
+    if (key === 'cpg') for (const o of this.organisms) o.cpg = !!value;
     this.intervention('Setting changed', `${key}: ${fmtVal(old)} → ${fmtVal(value)}`);
   }
 
@@ -1349,7 +1377,7 @@ export class Simulation {
       milestones: this.milestones,
       ledger: this.ledger,
       scheduledDone: Array.from(this.scheduledDone),
-      lab: { spin: Array.from(this.labSpin.entries()), generation: this.labGeneration, timer: this.labTimer, stats: this.labStats, bestEver: this.labBestEver, heading: this.labHeading, target: this.labTarget },
+      lab: { spin: Array.from(this.labSpin.entries()), generation: this.labGeneration, timer: this.labTimer, stats: this.labStats, bestEver: this.labBestEver, heading: this.labHeading, target: this.labTarget, pair: Array.from(this.labPair.entries()) },
     };
   }
 
@@ -1438,13 +1466,14 @@ export class Simulation {
       sim.labBestEver = d.lab.bestEver ?? { fitness: -Infinity, genome: null, generation: 0 };
       if (sim.labBestEver.fitness === null) sim.labBestEver.fitness = -Infinity;
       sim.labSpin = new Map(d.lab.spin ?? []);
-      sim.labHeading = d.lab.heading ?? 0; sim.labTarget = d.lab.target ?? { x: 0, y: 0 };
+      sim.labHeading = d.lab.heading ?? 0; sim.labTarget = d.lab.target ?? { x: 0, y: 0 }; sim.labPair = new Map(d.lab.pair ?? []);
     }
     for (const s of d.organisms) {
       if (!isGenomeLike(s.genome)) continue;
       validateGenome(s.genome, sim.rng, sim.ids);
       const o = new Organism(s.id, s.genome, s.body.x[0], s.body.y[0], s.body.a[0], s.energy, s.birthTime, typeof s.rt?.growth === 'number' ? s.rt.growth : 1);
       if (sim.settings.feathering === false) o.body.setFeathering(false);
+      if (sim.settings.cpg) o.cpg = true;
       if (s.body.x.length === o.body.n) {
         o.body.x.set(s.body.x); o.body.y.set(s.body.y); o.body.a.set(s.body.a);
         o.body.vx.set(s.body.vx); o.body.vy.set(s.body.vy); o.body.w.set(s.body.w);
