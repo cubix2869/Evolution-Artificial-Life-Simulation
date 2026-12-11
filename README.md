@@ -56,11 +56,11 @@ Keyboard shortcuts: `Space` play/pause · `+`/`-` speed · `F` focus selection �
 ```
 src/
   sim/          simulation, runs inside a Web Worker (no DOM)
-    engine.ts     Simulation: stepping, contacts, biology, labs, save/load
+    engine.ts     Simulation: stepping, contacts, biology, labs (incl. paired chemotaxis trials), save/load
     body.ts       articulated capsule physics, PD joint motors, anisotropic drag, development
     patch.ts      compact parent-to-child genome differences for saves
     brain.ts      bounded recurrent tanh network with optional Hebbian plasticity
-    organism.ts   sensing, thinking, metabolism
+    organism.ts   sensing, thinking (optional rhythmic motor control), metabolism
     genome.ts     genes, architectures, validation, serialization
     mutation.ts   parametric/structural/major mutation, crossover, genetic distance
     world.ts      field grid: elevation, moisture, temperature, plants, meat, scent, rocks, events
