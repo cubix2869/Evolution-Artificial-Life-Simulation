@@ -321,7 +321,7 @@ export class Simulation {
       const t = o.body.touch;
       let touched = false;
       for (let i = 0; i < t.length; i++) if (t[i] > 0) { touched = true; break; }
-      if (touched) { o.body.projectJoints(2); o.body.updateTrigCached(); }
+      if (touched) { o.body.projectJoints(2); o.body.updateTrig(); }
     }
     for (const o of this.organisms) o.odometry(dt);
     this.physMs = this.physMs * 0.9 + (now() - t1) * 0.1;

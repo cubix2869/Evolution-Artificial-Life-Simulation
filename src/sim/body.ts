@@ -97,8 +97,6 @@ export class Body {
   /** Per-step joint solver scratch (anchor arms, effective-mass matrix and its inverse determinant). */
   jrAx!: Float64Array; jrAy!: Float64Array; jrBx!: Float64Array; jrBy!: Float64Array;
   jK11!: Float64Array; jK12!: Float64Array; jK22!: Float64Array; jInv!: Float64Array;
-  /** projectJoints trig cache: cos/sin of a[i] while tOk[i] is set. */
-  private tC!: Float64Array; private tS!: Float64Array; private tOk!: Uint8Array;
   /** cos/sin of each segment angle at the end of the last step (used by contacts). */
   cs!: Float64Array; sn!: Float64Array;
   parent: Int16Array;
@@ -137,7 +135,6 @@ export class Body {
     this.featherK = F(); this.featherSide = F();
     this.jrAx = F(); this.jrAy = F(); this.jrBx = F(); this.jrBy = F();
     this.jK11 = F(); this.jK12 = F(); this.jK22 = F(); this.jInv = F();
-    this.tC = F(); this.tS = F(); this.tOk = new Uint8Array(n);
     this.cs = F(); this.sn = F();
     for (let i = 0; i < n; i++) {
       this.aniso[i] = segs[i].aniso;
@@ -367,24 +364,19 @@ export class Body {
         return false;
       }
       // keep angles bounded for precision
-      if (a[i] > 1e4 || a[i] < -1e4) { a[i] = wrapAngle(a[i]); this.tOk[i] = 0; }
+      if (a[i] > 1e4 || a[i] < -1e4) a[i] = wrapAngle(a[i]);
+      this.cs[i] = Math.cos(a[i]); this.sn[i] = Math.sin(a[i]);
     }
-    this.updateTrigCached();
     return true;
   }
 
   projectJoints(iterations: number): void {
-    const { x, y, a, invM, invI, tC, tS, tOk } = this;
-    // cos/sin of each angle are computed once and reused until that angle
-    // changes (same inputs, so results are identical to computing them inline)
-    tOk.fill(0);
+    const { x, y, a, invM, invI } = this;
     for (let it = 0; it < iterations; it++) {
       for (let i = 1; i < this.n; i++) {
         const p = this.parent[i];
-        if (!tOk[p]) { tC[p] = Math.cos(a[p]); tS[p] = Math.sin(a[p]); tOk[p] = 1; }
-        if (!tOk[i]) { tC[i] = Math.cos(a[i]); tS[i] = Math.sin(a[i]); tOk[i] = 1; }
-        const rax = tC[p] * this.pAnchor[i], ray = tS[p] * this.pAnchor[i];
-        const rbx = -tC[i] * this.len[i] * 0.5, rby = -tS[i] * this.len[i] * 0.5;
+        const rax = Math.cos(a[p]) * this.pAnchor[i], ray = Math.sin(a[p]) * this.pAnchor[i];
+        const rbx = -Math.cos(a[i]) * this.len[i] * 0.5, rby = -Math.sin(a[i]) * this.len[i] * 0.5;
         const cx = x[i] + rbx - (x[p] + rax);
         const cy = y[i] + rby - (y[p] + ray);
         if (cx * cx + cy * cy < 1e-10) continue;
@@ -399,17 +391,7 @@ export class Body {
         const ly = -(-k12 * cx + k11 * cy) * inv;
         x[p] -= lx * mA; y[p] -= ly * mA; a[p] -= iA * (rax * ly - ray * lx);
         x[i] += lx * mB; y[i] += ly * mB; a[i] += iB * (rbx * ly - rby * lx);
-        tOk[p] = 0; tOk[i] = 0;
       }
-    }
-  }
-
-  /** Refresh cs/sn after projectJoints, reusing its trig cache where still valid. */
-  updateTrigCached(): void {
-    const { a, tC, tS, tOk } = this;
-    for (let i = 0; i < this.n; i++) {
-      if (tOk[i]) { this.cs[i] = tC[i]; this.sn[i] = tS[i]; }
-      else { this.cs[i] = Math.cos(a[i]); this.sn[i] = Math.sin(a[i]); }
     }
   }
 
