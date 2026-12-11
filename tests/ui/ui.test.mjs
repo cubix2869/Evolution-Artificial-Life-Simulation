@@ -120,6 +120,33 @@ test('importing a corrupted experiment file shows an understandable error', asyn
   assert.match(await toast.innerText(), /corrupt|incomplete|failed/i);
 });
 
+test('a counterfactual fork keeps branch A running and comparable live', async () => {
+  await page.keyboard.press('Escape');
+  await page.mouse.click(1300, 450);
+  await page.keyboard.press('Escape');
+  await tip('Laboratory').click();
+  await page.getByText('Save & export', { exact: true }).click();
+  await page.getByText('Fork (counterfactual)').click();
+  const chip = page.locator('.bottombar').getByText('Branch A');
+  await chip.waitFor({ timeout: 8000 });
+  // pause branch B; branch A catches up to the same simulated time. With no
+  // change made, determinism means both branches must be identical.
+  await page.keyboard.press('Space');
+  await page.waitForTimeout(3500);
+  const txt = await page.locator('.bottombar').innerText();
+  const main = +txt.match(/Population\s+(\d+)/)[1];
+  const a = +txt.match(/Branch A\s+(\d+)/)[1];
+  assert.match(txt, /in step/);
+  assert.equal(a, main);
+  await page.keyboard.press('Space');
+  await tip('Observation').click();
+  const opt = page.locator('option', { hasText: 'branch A · live' });
+  await opt.waitFor({ state: 'attached', timeout: 5000 });
+  await page.getByText('Branch A is the unchanged continuation').waitFor();
+  assert.ok((await page.locator('.chart path[stroke-dasharray], svg [stroke-dasharray]').count()) > 0);
+  await page.keyboard.press('Escape');
+});
+
 test('no uncaught page errors occurred', () => {
   assert.deepEqual(errors, []);
 });

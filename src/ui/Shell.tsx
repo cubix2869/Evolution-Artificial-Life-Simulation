@@ -1,3 +1,4 @@
+import { stopBranch } from '../branch';
 import { useStore, SPEEDS, speedLabel, Tool, Overlay, Panel } from '../store';
 import { Icon } from './icons';
 import { setSpeed, togglePause } from '../actions';
@@ -168,6 +169,7 @@ const OVERLAYS: { id: Overlay; label: string; key: string }[] = [
 export function BottomBar() {
   const hud = useStore((s) => s.hud);
   const paused = useStore((s) => s.paused);
+  const branch = useStore((s) => s.branch);
   const speed = useStore((s) => s.speed);
   const overlay = useStore((s) => s.overlay);
   const eco = useStore((s) => s.ecoField);
@@ -192,6 +194,13 @@ export function BottomBar() {
           Population <b className="mono">{hud.population}</b>{hud.capBlocked && <span className="warn mono" style={{ fontSize: 10 }}>CAP</span>}
         </span>
         <span className="bstat">Energy <b className="mono">{(hud.energyAvg * 100).toFixed(0)}%</b><span className="bar"><i style={{ width: `${hud.energyAvg * 100}%` }} /></span></span>
+        {branch && (
+          <span className="bstat tip up" data-tip={`${branch.label} runs unchanged in the background at the same simulated time (uses a second CPU core). Compare in Observation. Click to stop it.`}>
+            <button className="chip" onClick={() => { stopBranch(); useStore.getState().toast('Branch A stopped'); }} style={{ height: 22, whiteSpace: 'nowrap' }}>
+              Branch A <b className="mono">{branch.population}</b><span className="muted mono" style={{ fontSize: 10 }}>{Math.abs(branch.time - hud.time) > 2 ? `${Math.round(hud.time - branch.time)}s behind` : 'in step'}</span> ×
+            </button>
+          </span>
+        )}
       </>}
       <span style={{ flex: 1 }} />
       <div className="overlays">

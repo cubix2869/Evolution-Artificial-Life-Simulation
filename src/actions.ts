@@ -2,10 +2,12 @@ import { client } from './client';
 import { SimSettings, getPreset } from './sim/config';
 import { useStore } from './store';
 import { putSave, loadSave } from './persistence/db';
+import { stopBranch } from './branch';
 
 const st = () => useStore.getState();
 
 export function newExperiment(settings: SimSettings) {
+  stopBranch();
   const c = client();
   c.send({ type: 'init', settings });
   useStore.setState({ selectedId: 0, detail: null, detailGenome: null, detailParent: null, follow: false, panel: null, paused: false });
@@ -19,10 +21,12 @@ export function startPreset(id: Parameters<typeof getPreset>[0]) {
 
 export async function loadExperimentFromSave(id: string) {
   const state = await loadSave(id);
+  stopBranch();
   loadExperimentState(state);
 }
 
 export function loadExperimentState(state: unknown) {
+  stopBranch(); // a fork restarts its branch right after loading
   const c = client();
   c.send({ type: 'load', state });
   useStore.setState({ selectedId: 0, detail: null, detailGenome: null, follow: false, panel: null, paused: false });

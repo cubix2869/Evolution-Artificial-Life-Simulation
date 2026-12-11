@@ -1,0 +1,28 @@
+// Screenshot of a live counterfactual comparison: fork, halve plant abundance in branch B, run at 10x.
+import { chromium } from 'playwright-core';
+const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
+const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+await page.addInitScript(() => localStorage.setItem('evolution.onboarded', '1'));
+await page.goto(process.argv[2] ?? 'http://localhost:4173/');
+await page.waitForTimeout(800); await page.keyboard.press('Escape'); await page.waitForTimeout(1500);
+const tip = (t) => page.locator(`[data-tip^="${t}"]`).first();
+await page.getByText('10×', { exact: true }).first().click();
+await page.waitForTimeout(4000);
+await tip('Laboratory').click();
+await page.getByText('Save & export', { exact: true }).click();
+await page.getByText('Fork (counterfactual)').click();
+await page.locator('.bottombar').getByText('Branch A').waitFor();
+await page.waitForTimeout(800);
+if (!(await page.getByText('Conditions', { exact: true }).count())) await tip('Laboratory').click();
+await page.getByText('Conditions', { exact: true }).click();
+const row = page.locator('.drawer').getByText('Plant abundance', { exact: true }).locator('..');
+const slider = row.locator('input[type="range"]');
+await slider.focus();
+for (let i = 0; i < 20; i++) await page.keyboard.press('ArrowLeft');
+await page.waitForTimeout(500);
+await page.keyboard.press('Escape');
+await page.waitForTimeout(25000);
+await tip('Observation').click();
+await page.waitForTimeout(2500);
+await page.screenshot({ path: '/tmp/fork-demo.png' });
+await browser.close();

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { client } from '../client';
 import { useStore } from '../store';
 import { setSetting, saveExperiment, loadExperimentFromSave, loadExperimentState, newExperiment } from '../actions';
+import { startBranch } from '../branch';
 import { deleteSave, downloadText, listSaves, pickFile, putSpecimen, SaveMeta, putSave } from '../persistence/db';
 import { EVENT_INFO, EventType } from '../sim/world';
 import { PRESETS, PresetId, SimSettings, getPreset } from '../sim/config';
@@ -135,12 +136,15 @@ function Saves({ toast }: { toast: (t: string, k?: 'info' | 'warn' | 'error') =>
         <button className="btn" onClick={async () => { const st = await client().request<Record<string, unknown>>({ type: 'request', what: 'save' }); downloadText(`${s?.name ?? 'experiment'}-t${Math.round(st.time as number)}.evolution.json`, JSON.stringify(st)); }}>{Icon.download}Export experiment</button>
         <button className="btn" onClick={async () => { const txt = await pickFile('.json'); if (!txt) return; try { const parsed = JSON.parse(txt); if (parsed.format === 'evolution-genome') { await putSpecimen({ id: `import-${Date.now()}`, name: 'Imported genome', savedAt: Date.now(), source: 'file', genome: parsed.genome }); toast('Genome imported into the hall of specimens'); return; } loadExperimentState(parsed); toast('Experiment imported'); } catch (e) { toast(`Import failed: ${(e as Error).message}`, 'error'); } }}>{Icon.upload}Import file</button>
         <button className="btn" onClick={() => s && downloadText(`${s.name}-config.json`, JSON.stringify(s, null, 2))}>{Icon.download}Configuration JSON</button>
-        <button className="btn tip up" data-tip="Saves the current state, then continues in an identical copy so you can change one parameter and compare both branches" onClick={async () => {
+        <button className="btn tip up" data-tip="Saves the current state and keeps running it unchanged in the background (branch A) while you continue in an identical copy (branch B). Change one parameter, then compare both live in Observation." onClick={async () => {
           const st = await client().request<Record<string, unknown> & { settings: SimSettings }>({ type: 'request', what: 'save' });
-          await putSave(st, `${st.settings.name} · branch A`, false);
-          st.settings.name = `${st.settings.name} · branch B`;
+          const baseName = st.settings.name;
+          await putSave(st, `${baseName} · branch A`, false);
+          const a = JSON.parse(JSON.stringify(st));
+          st.settings.name = `${baseName} · branch B`;
           loadExperimentState(st);
-          toast('Forked: branch A saved, now running branch B. Change a parameter, then compare in Observation.');
+          startBranch(a, `${baseName} · branch A`);
+          toast('Forked. Branch A keeps running unchanged in the background; you are now in branch B. Change a parameter, then compare both in Observation.');
           refresh();
         }}>Fork (counterfactual)</button>
       </div>

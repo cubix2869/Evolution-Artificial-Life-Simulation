@@ -24,6 +24,12 @@ export interface ToolOptions {
 
 export interface Toast { id: number; text: string; kind: 'info' | 'warn' | 'error' }
 
+export interface BranchState {
+  label: string; time: number; population: number; species: number;
+  history: { t: number[]; data: Record<string, number[]>; species: Record<number, number>[]; interval: number };
+  settings: SimSettings;
+}
+
 interface State {
   phase: 'intro' | 'app';
   hud: Hud | null;
@@ -53,6 +59,8 @@ interface State {
   highlightSensor: string | null;
   lineageRoot: number;
   toasts: Toast[];
+  /** Live counterfactual branch A (runs headless alongside the main experiment). */
+  branch: BranchState | null;
   clipboardGenome: DetailMsg['genome'] | null;
   firstRun: boolean;
   onboardingStep: number;
@@ -94,6 +102,7 @@ export const useStore = create<State>((set, get) => ({
   highlightSensor: null,
   lineageRoot: 0,
   toasts: [],
+  branch: null,
   clipboardGenome: null,
   firstRun: !localStorage.getItem('evolution.seenIntro'),
   onboardingStep: 0,

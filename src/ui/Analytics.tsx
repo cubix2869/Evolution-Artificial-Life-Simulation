@@ -54,6 +54,8 @@ export function AnalyticsPanel() {
   const [saves, setSaves] = useState<SaveMeta[]>([]);
   const hud = useStore((s) => s.hud);
   const settings = useStore((s) => s.settings);
+  const branch = useStore((s) => s.branch);
+  const [useBranch, setUseBranch] = useState(true);
   const toast = useStore((s) => s.toast);
 
   useEffect(() => {
@@ -88,6 +90,8 @@ export function AnalyticsPanel() {
   })();
 
   const loadCompare = async (id: string) => {
+    if (id === '__branch') { setCmp(null); setUseBranch(true); return; }
+    setUseBranch(false);
     if (!id) { setCmp(null); return; }
     try {
       const st = await loadSave(id) as { history: HistData['history']; settings: Record<string, unknown>; interventions: unknown[] };
@@ -95,6 +99,12 @@ export function AnalyticsPanel() {
       setCmp({ meta, data: st.history, settings: st.settings, interventions: st.interventions ?? [] });
     } catch (e) { toast(`Could not load comparison: ${(e as Error).message}`, 'error'); }
   };
+
+  // live branch A of a counterfactual fork takes the place of a stored comparison
+  const live = branch && useBranch && !cmp;
+  const eff = live
+    ? { meta: { id: '__branch', simTime: branch.time } as SaveMeta, data: branch.history, settings: branch.settings as unknown as Record<string, unknown>, interventions: [] as unknown[] }
+    : cmp;
 
   return (
     <div>
@@ -109,12 +119,14 @@ export function AnalyticsPanel() {
       </div>
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 14 }}>
         <span className="label">Compare with</span>
-        <select value={cmp?.meta.id ?? ''} onChange={(e) => loadCompare(e.target.value)} style={{ flex: 1 }}>
+        <select value={eff?.meta.id ?? ''} onChange={(e) => loadCompare(e.target.value)} style={{ flex: 1 }}>
           <option value="">— none —</option>
+          {branch && <option value="__branch">{branch.label} · live, t={Math.round(branch.time)}s · {branch.population} organisms · {branch.species} clusters</option>}
           {saves.map((s) => <option key={s.id} value={s.id}>{s.name} · {s.auto ? 'autosave' : 'saved'} {new Date(s.savedAt).toLocaleString()} · t={Math.round(s.simTime)}s</option>)}
         </select>
       </div>
-      {cmp && <CompareTable a={settings as unknown as Record<string, unknown>} b={cmp.settings} aTime={hud?.time ?? 0} bTime={cmp.meta.simTime} bInterventions={cmp.interventions.length} />}
+      {live && <div className="note" style={{ marginBottom: 10 }}>Branch A is the unchanged continuation of this experiment from the fork, running in the background and kept at the same simulated time. Dashed lines show branch A; solid lines show the current branch. Differences after the fork come only from what you changed (the simulation is deterministic).</div>}
+      {eff && <CompareTable a={settings as unknown as Record<string, unknown>} b={eff.settings} aTime={hud?.time ?? 0} bTime={eff.meta.simTime} bInterventions={eff.interventions.length} />}
       {group === 'Species' && (
         <div className="card">
           <h3><span>Population by genetic cluster (top 10, stacked)</span></h3>
@@ -127,7 +139,7 @@ export function AnalyticsPanel() {
         <div className="grid2">
           {GROUPS[group].map((g) => {
             const series = g.keys.map((k, i) => mk(k, g.colors[i]));
-            if (cmp) g.keys.forEach((k, i) => series.push({ values: cmp.data.data[k] ?? [], t: cmp.data.t, color: g.colors[i], label: `${SERIES_INFO[k].label} (cmp)`, dashed: true }));
+            if (eff) g.keys.forEach((k, i) => series.push({ values: eff.data.data[k] ?? [], t: eff.data.t, color: g.colors[i], label: `${SERIES_INFO[k].label} (${live ? 'branch A' : 'cmp'})`, dashed: true }));
             const info = SERIES_INFO[g.keys[0]];
             return (
               <div className="card" key={g.keys.join()}>

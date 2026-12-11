@@ -33,7 +33,8 @@ Last updated: 2026-12-11. Section numbers refer to the EVOLUTION master specific
 - IndexedDB saves, gzip-compressed where the browser supports it. There are at most 12 saves; the oldest autosaves are evicted first, and autosave runs every 90 s.
 - Saves are versioned (`evolution-experiment`, v1). Newer versions and corrupted files are rejected with a readable message.
 - Saves restore exactly: genomes, world fields, each organism's runtime state (including contact state) and the maintenance RNG are stored at full precision, so a loaded experiment continues identically to the one that was saved.
-- JSON export and import of experiments and genomes, and forking an experiment from a save.
+- JSON export and import of experiments and genomes.
+- **Live counterfactual experiments** (Appendix D): *Fork* saves the current state and keeps running it unchanged in a second, headless worker (branch A), kept at the same simulated time as the experiment you continue in (branch B). After you change a parameter in branch B, Observation overlays branch A as dashed lines, and the comparison table highlights the changed settings. Because the simulation is deterministic, any difference comes only from the change. A browser test pauses branch B, lets branch A catch up, and checks that populations are identical when nothing was changed. Branch A uses a second CPU core; at high speeds with large populations it can fall behind, and the bottom bar shows by how much.
 
 ## Verified mechanics (automated tests, `npm test`: 46 passing)
 
@@ -47,7 +48,7 @@ Last updated: 2026-12-11. Section numbers refer to the EVOLUTION master specific
 
 **Preset runs** (headless, 300–900 simulated seconds): GENESIS, FROST, SCARCITY, THE DIVIDE, ARCHIPELAGO and AFTERMATH all sustain themselves without relying on immigration. SCARCITY was retuned after it collapsed to the immigration floor; it now goes through a hard bottleneck (about 17 organisms) and recovers. ARCHIPELAGO was retuned after its boom-and-bust cycles hit the floor; it now cycles between about 75 and 320. AFTERMATH survives its scheduled drought.
 
-**Browser UI tests** (`npm run test:ui`, 10 passing): the intro is skippable with Escape; the clock advances with no panels open; Space pauses and resumes; `+`/`-` change speed; number keys switch overlays; toolbar panels open and close with Escape; typing in a text field does not trigger shortcuts; selecting an organism shows its real specimen code and status, and Escape clears it; importing a corrupted file shows a readable error; no uncaught page errors.
+**Browser UI tests** (`npm run test:ui`, 11 passing): the intro is skippable with Escape; the clock advances with no panels open; Space pauses and resumes; `+`/`-` change speed; number keys switch overlays; toolbar panels open and close with Escape; typing in a text field does not trigger shortcuts; selecting an organism shows its real specimen code and status, and Escape clears it; importing a corrupted file shows a readable error; a counterfactual fork runs branch A live, identical to branch B while nothing has changed, and shows it in Observation; no uncaught page errors.
 
 **Verified manually in a headless browser** (`scripts/shot.mjs`, `scripts/tour.mjs`): the intro, onboarding, inspector tabs, every panel, the events popover, the ecological overlay, the experiment picker, and lab mode. No console errors were logged.
 
@@ -83,5 +84,5 @@ A long run of GENESIS (seed `probe-1`, 900 simulated seconds) produced real cons
 
 1. Help more founder lineages survive the first competitive sweep, for example with stronger habitat specialisation or spatial isolation in GENESIS.
 2. Optimise physics further. Joint matrices, segment trig and the spatial grid are already cached; what remains is genuine contact work (about 780 touching body pairs at 320 organisms, because populations clump). Options: fewer solver iterations for small bodies, sleeping contacts, or moving physics to WebAssembly. Target 10× at 320 organisms.
-3. Optional appendix features not started: ecosystem sound, replay, developmental morphology and counterfactual branching (forking from a save covers part of this). A dedicated limb-duplication mutation would also help morphological innovation.
+3. Optional appendix features not started: ecosystem sound, replay and developmental morphology. A dedicated limb-duplication mutation would also help morphological innovation.
 4. Test on real phones and tablets.
