@@ -38,6 +38,46 @@ export const PHYS = {
   maxAngVel: 40,
 };
 
+/**
+ * DEVELOPMENT
+ * -----------
+ * With developmental growth on, offspring are born at DEV_BIRTH_SCALE of adult
+ * linear size and grow toward 1. The body plan also unfolds: the root and the
+ * segments attached directly to it are present from birth, while deeper
+ * segments start as small buds and grow out in order of depth (nearest the
+ * root first) as the juvenile develops, like limbs and posterior segments
+ * that appear after hatching. At scale 1 every segment is fully formed.
+ */
+export const DEV_BIRTH_SCALE = 0.6;
+/** Size of an undeveloped segment relative to its developed size. */
+export const BUD_MIN = 0.3;
+
+/** Depth of each segment in the body tree (root = 0). */
+export function segmentDepths(g: Genome): number[] {
+  const d: number[] = [];
+  for (let i = 0; i < g.segments.length; i++) d.push(i === 0 ? 0 : d[g.segments[i].parent] + 1);
+  return d;
+}
+
+/** Developmental size factor of a segment at `depth` when the body is at scale `f`. */
+export function budFactor(depth: number, maxDepth: number, f: number): number {
+  if (f >= 1 || depth <= 1) return 1;
+  const p = Math.max(0, (f - DEV_BIRTH_SCALE) / (1 - DEV_BIRTH_SCALE)); // 0 at birth, 1 at adult size
+  // deeper segments start later: onset spreads over the first 70% of development
+  const onset = maxDepth > 1 ? ((depth - 2) / (maxDepth - 1)) * 0.7 : 0;
+  return Math.min(1, BUD_MIN + ((1 - BUD_MIN) * Math.max(0, p - onset)) / 0.3);
+}
+
+/** Total mass of a genome's body at developmental scale `f` (buds included). */
+export function developedMass(g: Genome, f: number): number {
+  if (f >= 1) { let m = 0; for (const s of g.segments) m += segmentMass(s); return m; }
+  const d = segmentDepths(g);
+  const D = Math.max(...d);
+  let m = 0;
+  for (let i = 0; i < g.segments.length; i++) { const k = f * budFactor(d[i], D, f); m += segmentMass(g.segments[i]) * k * k; }
+  return m;
+}
+
 export class Body {
   n: number;
   x: Float64Array; y: Float64Array; a: Float64Array;
@@ -96,16 +136,21 @@ export class Body {
 
   /** Current developmental scale (1 = adult size from the genome). */
   scale = 1;
+  private depth: number[] = [];
+  private maxDepth = 0;
 
   /** Set segment sizes, masses and motor strengths for a developmental scale. */
   private applyScale(g: Genome, f: number) {
     const segs = g.segments;
     let total = 0;
     this.scale = f;
+    if (f < 1 && this.depth.length !== this.n) { this.depth = segmentDepths(g); this.maxDepth = Math.max(...this.depth); }
+    const k = (i: number) => (f >= 1 ? 1 : f * budFactor(this.depth[i], this.maxDepth, f));
     for (let i = 0; i < this.n; i++) {
       const s = segs[i];
-      const L = s.length * f, R = s.radius * f;
-      const m = segmentMass(s) * f * f; // mass ~ area
+      const fi = k(i);
+      const L = s.length * fi, R = s.radius * fi;
+      const m = segmentMass(s) * fi * fi; // mass ~ area
       total += m;
       this.len[i] = L;
       this.rad[i] = R;
@@ -114,7 +159,7 @@ export class Body {
       this.invI[i] = 1 / ((m * (L * L + 4 * R * R)) / 12);
       if (i > 0) {
         const p = segs[s.parent];
-        this.pAnchor[i] = (s.attach * p.length * f) / 2;
+        this.pAnchor[i] = (s.attach * p.length * k(s.parent)) / 2;
         const maxT = s.strength * PHYS.torqueScale * m * L;
         this.maxT[i] = maxT;
         this.kp[i] = s.stiffness * PHYS.kpScale * maxT;
@@ -136,8 +181,8 @@ export class Body {
   }
 
   /** Total mass this body would have at developmental scale `f`. */
-  massAt(f: number): number {
-    return (this.totalMass / (this.scale * this.scale)) * f * f;
+  massAt(g: Genome, f: number): number {
+    return developedMass(g, f);
   }
 
   /** Lay out the body in its rest pose with the root at (x, y). */

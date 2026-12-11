@@ -1,9 +1,9 @@
 import { Ancestry, LineageRecord } from './ancestry';
 import { applyPatch, diffJSON, PatchOp } from './patch';
-import { PHYS } from './body';
+import { PHYS, DEV_BIRTH_SCALE, developedMass } from './body';
 import { SimSettings } from './config';
 import {
-  ARCHITECTURES, Architecture, Genome, SimpleIdSource, cloneGenome, connectionCount, genomeMass,
+  ARCHITECTURES, Architecture, Genome, SimpleIdSource, cloneGenome, connectionCount,
   isGenomeLike, randomGenome, serializeGenome, specimenCode, validateGenome,
 } from './genome';
 import { History } from './history';
@@ -18,7 +18,6 @@ import { CELL, EVENT_INFO, EventType, KMAX, ROCK_RADIUS, World } from './world';
 /** v2: ancestry genomes may be stored as patches against the parent's genome. */
 export const SAVE_VERSION = 2;
 /** Birth size and growth increment for developmental growth. */
-const DEV_BIRTH_SCALE = 0.6;
 const DEV_STEP = 0.05;
 /** How far past the mouth a bite reaches (world units). */
 const BITE_REACH = 3;
@@ -687,7 +686,7 @@ export class Simulation {
         const goal = DEV_BIRTH_SCALE + (1 - DEV_BIRTH_SCALE) * Math.min(1, o.age / Math.max(1, g.maturity));
         if (goal - o.growth >= DEV_STEP || (goal >= 1 && o.growth < 1)) {
           const next = Math.min(1, goal, o.growth + DEV_STEP);
-          const cost = Math.max(0, (o.body.massAt(next) - o.mass)) * ENERGY.buildPerMass;
+          const cost = Math.max(0, (o.body.massAt(o.genome, next) - o.mass)) * ENERGY.buildPerMass;
           if (o.energy - cost > o.Emax * 0.3) {
             o.energy -= cost;
             this.ledger.build += cost;
@@ -743,7 +742,7 @@ export class Simulation {
     }
     const dev = !!this.settings.development;
     const scale = dev ? DEV_BIRTH_SCALE : 1;
-    const childMass = genomeMass(childG) * scale * scale;
+    const childMass = developedMass(childG, scale);
     let invest = parent.energy * g.offspringInvest;
     if (dev) invest = Math.min(invest, childG.bio.storage * ENERGY.storagePerMass * childMass);
     const build = childMass * ENERGY.buildPerMass;

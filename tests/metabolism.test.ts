@@ -190,6 +190,34 @@ describe('developmental growth', () => {
   });
 });
 
+describe('developmental morphology', () => {
+  it('deep segments start as buds and grow out in order of depth', async () => {
+    const { budFactor, BUD_MIN, developedMass, segmentDepths } = await import('../src/sim/body');
+    // root and first ring are formed at birth; deeper segments are buds
+    expect(budFactor(0, 4, 0.6)).toBe(1);
+    expect(budFactor(1, 4, 0.6)).toBe(1);
+    expect(budFactor(2, 4, 0.6)).toBe(BUD_MIN);
+    expect(budFactor(4, 4, 0.6)).toBe(BUD_MIN);
+    // the shallower bud grows out first
+    expect(budFactor(2, 4, 0.75)).toBeGreaterThan(budFactor(4, 4, 0.75));
+    for (const d of [0, 1, 2, 3, 4]) expect(budFactor(d, 4, 1)).toBe(1);
+    const s = world('dev-buds', { pop: 30 });
+    s.development = true;
+    const sim = new Simulation(s);
+    const parent = sim.organisms.find((o) => Math.max(...segmentDepths(o.genome)) >= 2)!;
+    parent.energy = parent.Emax;
+    const child = sim.reproduce(parent)!;
+    const depths = segmentDepths(child.genome);
+    const deep = depths.findIndex((d) => d >= 2);
+    expect(deep).toBeGreaterThan(0);
+    expect(child.body.len[deep]).toBeCloseTo(child.genome.segments[deep].length * 0.6 * BUD_MIN, 6);
+    expect(child.mass).toBeCloseTo(developedMass(child.genome, 0.6), 9);
+    child.setGrowth(1);
+    expect(child.body.len[deep]).toBeCloseTo(child.genome.segments[deep].length, 9);
+    expect(child.mass).toBeCloseTo(genomeMass(child.genome), 9);
+  });
+});
+
 describe('predation', () => {
   function pair(gap: number, diet: number) {
     const s = world('pred-1', { pop: 2, food: false });

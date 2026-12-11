@@ -48,7 +48,7 @@ export function LaboratoryPanel() {
           <label className="check"><input type="checkbox" checked={s.mutation.structural} onChange={(e) => setSetting('mutation.structural', e.target.checked)} />Structural mutations (segments, neurons, connections)</label><br />
           <label className="check"><input type="checkbox" checked={s.sexual} onChange={(e) => setSetting('sexual', e.target.checked)} />Sexual reproduction (gene-aligned crossover with a nearby mate of the same cluster)</label><br />
           <label className="check"><input type="checkbox" checked={s.plasticity} onChange={(e) => setSetting('plasticity', e.target.checked)} />Lifetime Hebbian plasticity (not inherited)</label>
-          <label className="check"><input type="checkbox" checked={!!s.development} onChange={(e) => setSetting('development', e.target.checked)} />Developmental growth (offspring born at 60% size, grow to adult)</label>
+          <label className="check"><input type="checkbox" checked={!!s.development} onChange={(e) => setSetting('development', e.target.checked)} />Developmental growth (offspring born at 60% size with limb buds, grow to adult)</label>
           <Slider label="Cluster threshold" value={s.speciesThreshold} min={0.15} max={1} step={0.01} onChange={(v) => setSetting('speciesThreshold', v)} fmt={(v) => v.toFixed(2)} tip="Genetic distance below which organisms share a cluster" />
           <div className="label" style={{ margin: '16px 0 4px' }}>Ecology</div>
           <label className="check"><input type="checkbox" checked={s.predation} onChange={(e) => setSetting('predation', e.target.checked)} />Predation (prey at the mouth + feeding + carnivory)</label>
