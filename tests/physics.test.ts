@@ -79,3 +79,20 @@ describe('articulated physics', () => {
     for (let i = 0; i < b.n; i++) expect(Number.isFinite(b.x[i])).toBe(true);
   });
 });
+
+import { Simulation } from '../src/sim/engine';
+import { getPreset } from '../src/sim/config';
+describe('bodies under crowding', () => {
+  it('joints stay closed for organisms in heavy contact (crowded ecosystem)', () => {
+    const s = getPreset('genesis').build();
+    s.seed = 'crowd'; s.world.width = 700; s.world.height = 500; s.initialPopulation = 140; s.populationCap = 160;
+    const sim = new Simulation(s);
+    let worst = 0;
+    for (let i = 0; i < 60 * 15; i++) {
+      sim.step();
+      // founders may spawn overlapping; measure once the first second has resolved that
+      if (i > 60 && i % 30 === 0) for (const o of sim.organisms) worst = Math.max(worst, o.body.maxJointError());
+    }
+    expect(worst).toBeLessThan(1.5);
+  }, 60000);
+});

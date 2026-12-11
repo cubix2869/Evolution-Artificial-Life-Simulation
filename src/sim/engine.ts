@@ -266,6 +266,14 @@ export class Simulation {
     }
     this.resolveContacts(dt);
     this.resolveStatic();
+    // contact pushes move segments individually; re-close the joints of bodies
+    // that touched something this step so crowded organisms never look torn
+    for (const o of this.organisms) {
+      const t = o.body.touch;
+      let touched = false;
+      for (let i = 0; i < t.length; i++) if (t[i] > 0) { touched = true; break; }
+      if (touched) { o.body.projectJoints(2); o.body.updateTrig(); }
+    }
     for (const o of this.organisms) o.odometry(dt);
     this.physMs = this.physMs * 0.9 + (now() - t1) * 0.1;
 
