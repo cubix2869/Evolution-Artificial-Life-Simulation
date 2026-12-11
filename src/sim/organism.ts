@@ -29,7 +29,7 @@ export const ENERGY = {
   /** Embodied energy per mass unit (paid at birth, partly returned as meat). */
   buildPerMass: 6,
   reproCooldown: 8,
-  biteRate: 14,
+  biteRate: 56,
 };
 
 export type DeathCause = 'starvation' | 'stress' | 'toxicity' | 'predation' | 'age';
