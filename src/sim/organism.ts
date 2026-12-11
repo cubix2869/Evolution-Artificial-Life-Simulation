@@ -90,6 +90,8 @@ export class Organism {
   drainStress = 0;
   drainOther = 0;
   speed = 0;
+  /** Cached body extent for the current step (set by the engine). */
+  ext = 0;
   private prevX: number;
   private prevY: number;
   private jointIn: number[] = [];

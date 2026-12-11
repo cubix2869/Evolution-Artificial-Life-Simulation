@@ -283,12 +283,15 @@ export class Simulation {
     if (this.isLab) return; // lab individuals are evaluated independently
     const buf: Organism[] = [];
     const predation = this.settings.predation;
+    // body extents change little within a step: compute each once
+    let maxExt = 0;
+    for (const o of this.organisms) { o.ext = o.body.extent(); if (o.ext > maxExt) maxExt = o.ext; }
     for (const a of this.organisms) {
-      const ea = a.body.extent();
-      this.hash.query(a.x, a.y, ea + 70, buf);
+      const ea = a.ext;
+      this.hash.query(a.x, a.y, ea + maxExt, buf);
       for (const b of buf) {
         if (b.id <= a.id) continue;
-        const eb = b.body.extent();
+        const eb = b.ext;
         if (Math.hypot(a.x - b.x, a.y - b.y) > ea + eb) continue;
         this.collidePair(a, b, dt, predation);
       }
@@ -362,11 +365,42 @@ export class Simulation {
     P.health -= V.genome.bio.defense * 0.06 * dt;
   }
 
+  /** Rock mask dilated by 2 cells (> max segment radius + rock radius): a sample whose cell is 0 cannot touch a rock. */
+  private rockNear: Uint8Array = new Uint8Array(0);
+  private rockNearKey = '';
+  private updateRockNear() {
+    const w = this.world;
+    const key = `${w.terrainVersion}|${w.GW}x${w.GH}`;
+    if (key === this.rockNearKey && this.rockNear.length === w.rock.length) return;
+    this.rockNearKey = key;
+    const GW = w.GW, GH = w.GH;
+    const m = new Uint8Array(GW * GH);
+    for (let gy = 0; gy < GH; gy++) for (let gx = 0; gx < GW; gx++) {
+      if (!w.rock[gy * GW + gx]) continue;
+      for (let y = Math.max(0, gy - 2); y <= Math.min(GH - 1, gy + 2); y++)
+        for (let x = Math.max(0, gx - 2); x <= Math.min(GW - 1, gx + 2); x++) m[y * GW + x] = 1;
+    }
+    this.rockNear = m;
+  }
+
   private resolveStatic() {
     const w = this.world;
     const W = w.W, H = w.H;
+    this.updateRockNear();
+    const near = this.rockNear;
+    const margin = 24;
     for (const o of this.organisms) {
       const b = o.body;
+      // whole-organism early out: far from the world edge and no rock nearby
+      const ext = o.ext || b.extent();
+      const ox = b.x[0], oy = b.y[0];
+      if (ox > ext + margin && ox < W - ext - margin && oy > ext + margin && oy < H - ext - margin) {
+        let any = false;
+        const gx0 = Math.max(0, Math.floor((ox - ext) / CELL)), gx1 = Math.min(w.GW - 1, Math.floor((ox + ext) / CELL));
+        const gy0 = Math.max(0, Math.floor((oy - ext) / CELL)), gy1 = Math.min(w.GH - 1, Math.floor((oy + ext) / CELL));
+        for (let gy = gy0; gy <= gy1 && !any; gy++) for (let gx = gx0; gx <= gx1; gx++) if (near[gy * w.GW + gx]) { any = true; break; }
+        if (!any) continue;
+      }
       for (let i = 0; i < b.n; i++) {
         const r = b.rad[i];
         const hl = b.len[i] * 0.5;
