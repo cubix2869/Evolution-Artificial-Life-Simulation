@@ -21,9 +21,9 @@ import { clamp, wrapAngle } from './math';
 export const PHYS = {
   dt: 1 / 60,
   /** Lateral resistance per unit of (length + 2r). */
-  drag: 0.12,
+  drag: 0.1,
   /** Angular resistance factor. */
-  angDrag: 0.03,
+  angDrag: 0.025,
   velIterations: 6,
   posIterations: 3,
   /** Motor torque scale (per unit of child mass x length). */

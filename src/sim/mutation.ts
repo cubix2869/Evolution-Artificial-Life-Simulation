@@ -23,7 +23,7 @@ const SEG_PARAMS: { key: keyof SegmentGene; lo: number; hi: number; sd: number }
   { key: 'range', lo: LIMITS.range[0], hi: LIMITS.range[1], sd: 0.08 },
   { key: 'strength', lo: LIMITS.strength[0], hi: LIMITS.strength[1], sd: 0.06 },
   { key: 'stiffness', lo: LIMITS.stiffness[0], hi: LIMITS.stiffness[1], sd: 0.06 },
-  { key: 'aniso', lo: LIMITS.aniso[0], hi: LIMITS.aniso[1], sd: 0.4 },
+  { key: 'aniso', lo: LIMITS.aniso[0], hi: LIMITS.aniso[1], sd: 0.8 },
   { key: 'attach', lo: -1, hi: 1, sd: 0.1 },
   { key: 'restAngle', lo: -Math.PI, hi: Math.PI, sd: 0.12 },
 ];

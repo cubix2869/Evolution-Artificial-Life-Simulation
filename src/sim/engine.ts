@@ -152,7 +152,7 @@ export class Simulation {
       g.parentIds = [];
       g.mutations = [];
       const p = this.randomSpawnPoint();
-      this.addOrganism(g, p.x, p.y, this.rng.range(-Math.PI, Math.PI), null, false, 0.6);
+      this.addOrganism(g, p.x, p.y, this.rng.range(-Math.PI, Math.PI), null, false, 0.5);
     }
   }
 
@@ -430,7 +430,9 @@ export class Simulation {
       o.stress = stress;
       const basal = o.basalRate;
       const upkeep = o.upkeepRate;
-      const feedCost = Math.max(0, o.feed) * ENERGY.feedCost;
+      // feeding actuator: output in [-1,1] mapped to an intake drive in [0,1]
+      const feedDrive = clamp((o.feed + 0.6) / 1.6, 0, 1);
+      const feedCost = feedDrive * ENERGY.feedCost;
       const sigCost = Math.max(0, o.signal) * ENERGY.signalCost;
       const spend = move + (basal + upkeep + stress + feedCost + sigCost) * dt;
       o.energyUsed += spend;
@@ -457,31 +459,38 @@ export class Simulation {
 
       // feeding at the mouth
       let intake = 0;
-      if (o.feed > 0 && (!lab || this.settings.lab.objective === 'target')) {
+      if (feedDrive > 0 && (!lab || this.settings.lab.objective === 'target')) {
         const m = o.mouth();
-        const mi = w.idx(m.x, m.y);
-        if (!w.rock[mi]) {
-          const plantEff = g.feedEff * (1 - 0.8 * g.diet);
-          const meatEff = g.feedEff * (0.2 + 0.8 * g.diet);
+        const plantEff = g.feedEff * (1 - 0.8 * g.diet);
+        const meatEff = g.feedEff * (0.2 + 0.8 * g.diet);
+        // the mouth draws from cells within reach of the head
+        const reach = o.body.rad[0] + 6;
+        let budgetPlant = ENERGY.plantRate * o.mass75 * feedDrive * dt;
+        let budgetMeat = ENERGY.meatRate * o.mass75 * feedDrive * dt;
+        w.forCells(m.x, m.y, reach + CELL * 0.5, (mi) => {
+          if (w.rock[mi]) return;
           const room = o.Emax - o.energy;
-          if (room > 0 && plantEff > 0.01) {
-            const take = Math.min(w.R[mi], ENERGY.plantRate * o.mass75 * o.feed * dt, room / plantEff);
+          if (room <= 0) return;
+          if (plantEff > 0.01 && budgetPlant > 0 && w.R[mi] > 0) {
+            const take = Math.min(w.R[mi], budgetPlant, room / plantEff);
             w.R[mi] -= take;
+            budgetPlant -= take;
             o.energy += take * plantEff;
             o.foodEaten += take * plantEff;
             intake += take * plantEff;
             this.ledger.plantEaten += take * plantEff;
           }
           const room2 = o.Emax - o.energy;
-          if (room2 > 0 && w.M[mi] > 0) {
-            const take = Math.min(w.M[mi], ENERGY.meatRate * o.mass75 * o.feed * dt, room2 / meatEff);
+          if (room2 > 0 && budgetMeat > 0 && w.M[mi] > 0) {
+            const take = Math.min(w.M[mi], budgetMeat, room2 / meatEff);
             w.M[mi] -= take;
+            budgetMeat -= take;
             o.energy += take * meatEff;
             o.meatEaten += take * meatEff;
             intake += take * meatEff;
             this.ledger.meatEaten += take * meatEff;
           }
-        }
+        });
       }
       bud.intake += (intake / dt - bud.intake) * k;
       o.lastIntake = intake;
@@ -556,7 +565,7 @@ export class Simulation {
     const build = childMass * ENERGY.buildPerMass;
     const payers = mate ? [parent, mate] : [parent];
     for (const p of payers) {
-      if (p.energy - (invest + build) / payers.length < p.Emax * 0.12) return null;
+      if (p.energy - (invest + build) / payers.length < p.Emax * 0.25) return null;
     }
     for (const p of payers) {
       p.energy -= (invest + build) / payers.length;

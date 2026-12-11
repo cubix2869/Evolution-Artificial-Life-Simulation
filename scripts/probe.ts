@@ -5,7 +5,7 @@ import { SimpleIdSource, randomGenome } from '../src/sim/genome';
 {
   for (const lag of [0.5, 1.0, 1.5]) for (const f of [0.5, 1, 2]) {
     const g = randomGenome('vermiform', new Rng(7), new SimpleIdSource());
-    for (const s of g.segments) { s.strength = 0.8; s.stiffness = 0.8; s.range = 0.8; s.aniso = 6; }
+    for (const s of g.segments) { s.strength = 0.8; s.stiffness = 0.8; s.range = 0.8; s.aniso = 30; }
     const b = new Body(g, 0, 0, 0);
     const c0 = { ...b.com({ x: 0, y: 0 }) };
     let t = 0, amp = 0;

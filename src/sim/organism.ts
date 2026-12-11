@@ -11,23 +11,23 @@ import { CELL, KMAX, World } from './world';
  */
 export const ENERGY = {
   storagePerMass: 70,
-  basal: 0.4,
+  basal: 0.1,
   /** Energy per unit of mechanical work. */
-  movePerWork: 0.0007,
+  movePerWork: 0.00012,
   /** Energy per unit of |torque| per second (activation cost). */
-  activation: 0.00045,
-  neuralPerConn: 0.0008,
-  sensorCost: 0.35,
-  chemCost: 0.2,
-  defenseCost: 0.45,
-  toxResistCost: 0.3,
+  activation: 0.00012,
+  neuralPerConn: 0.0003,
+  sensorCost: 0.2,
+  chemCost: 0.12,
+  defenseCost: 0.3,
+  toxResistCost: 0.2,
   stressCoef: 4,
-  plantRate: 7,
+  plantRate: 10,
   meatRate: 9,
   feedCost: 0.12,
   signalCost: 0.15,
   /** Embodied energy per mass unit (paid at birth, partly returned as meat). */
-  buildPerMass: 10,
+  buildPerMass: 6,
   reproCooldown: 8,
   biteRate: 14,
 };

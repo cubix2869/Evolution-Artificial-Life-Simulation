@@ -114,7 +114,7 @@ export const LIMITS = {
   range: [0.15, 1.4] as const,
   strength: [0.1, 1] as const,
   stiffness: [0.2, 1] as const,
-  aniso: [1, 9] as const,
+  aniso: [1, 24] as const,
   hidden: [3, 24] as const,
   weight: 4,
 };
@@ -224,7 +224,7 @@ function seg(ids: IdSource, rng: Rng, parent: number, attach: number, restAngle:
     range: rng.range(0.5, 0.9),
     strength: rng.range(0.4, 0.8),
     stiffness: rng.range(0.4, 0.8),
-    aniso: rng.range(3, 7),
+    aniso: rng.range(4, 10),
     mirrorOf: -1,
   };
 }
@@ -298,9 +298,9 @@ export function randomBio(rng: Rng, opts: { dietBias?: number } = {}): BioGenes 
     storage: rng.range(0.85, 1.15),
     tempOpt: rng.range(-0.3, 0.3),
     tempTol: rng.range(0.25, 0.45),
-    reproThreshold: rng.range(0.55, 0.8),
-    offspringInvest: rng.range(0.25, 0.4),
-    maturity: rng.range(15, 30),
+    reproThreshold: rng.range(0.6, 0.85),
+    offspringInvest: rng.range(0.3, 0.45),
+    maturity: rng.range(8, 20),
     lifespan: rng.range(250, 420),
     feedEff: rng.range(0.6, 0.85),
     diet: clamp((opts.dietBias ?? 0.05) + rng.range(0, 0.15), 0, 1),

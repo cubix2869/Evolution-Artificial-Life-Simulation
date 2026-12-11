@@ -39,7 +39,7 @@ export interface WorldSettings {
 
 export const CELL = 16;
 /** Max plant biomass per cell at K multiplier 1 (energy units). */
-export const KMAX = 100;
+export const KMAX = 200;
 export const ROCK_RADIUS = CELL * 0.72;
 
 export type EventType = 'drought' | 'heatwave' | 'coldsnap' | 'bloom' | 'toxic' | 'flood' | 'obstacle' | 'fragmentation' | 'depletion';
